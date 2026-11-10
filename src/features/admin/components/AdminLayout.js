@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../shared/context/AuthContext';
 import {
   BarChartFill, PeopleFill, BoxSeam, CartFill, FileImageFill, Coin,
-  BoxSeamFill, PersonCircle, BoxArrowRight, Person, ChevronDown
+  BoxSeamFill, PersonCircle, BoxArrowRight, Person, ChevronDown, ChevronLeft, ChevronRight, List, X
 } from 'react-bootstrap-icons';
 import DashboardPage from '../dashboard/DashboardPage';
 import OrdersPage from '../orders/OrdersPage';
@@ -44,6 +44,11 @@ const PAGE_COMPONENTS = {
 export default function AdminLayout({ onProfileClick }) {
   const [activePage, setActivePage] = useState('dashboard');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(
+    () => window.matchMedia('(max-width: 760px)').matches
+  );
   const dropdownRef = useRef(null);
 
   const { user, logout } = useAuth();
@@ -68,6 +73,32 @@ export default function AdminLayout({ onProfileClick }) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  useEffect(() => {
+    function handleViewportChange() {
+      const isMobile = window.matchMedia('(max-width: 760px)').matches;
+      setIsMobileViewport(isMobile);
+      if (!isMobile) {
+        setIsMobileSidebarOpen(false);
+      }
+    }
+
+    window.addEventListener('resize', handleViewportChange);
+    return () => window.removeEventListener('resize', handleViewportChange);
+  }, []);
+
+  const handleSidebarToggle = () => {
+    if (isMobileViewport) {
+      setIsMobileSidebarOpen(isOpen => !isOpen);
+      return;
+    }
+    setIsSidebarCollapsed(isCollapsed => !isCollapsed);
+  };
+
+  const handleNavigation = (pageId) => {
+    setActivePage(pageId);
+    setIsMobileSidebarOpen(false);
+  };
+
   const handleLogout = () => {
     setIsDropdownOpen(false);
     if (logout) {
@@ -77,16 +108,27 @@ export default function AdminLayout({ onProfileClick }) {
   };
 
   return (
-    <div className="admin-layout">
-      <aside className="admin-sidebar">
+    <div className={`admin-layout ${isSidebarCollapsed ? 'sidebar-collapsed' : ''} ${isMobileSidebarOpen ? 'mobile-sidebar-open' : ''}`}>
+      {isMobileSidebarOpen && (
+        <button
+          type="button"
+          className="admin-sidebar-backdrop"
+          aria-label="Đóng menu điều hướng"
+          onClick={() => setIsMobileSidebarOpen(false)}
+        />
+      )}
+
+      <aside className="admin-sidebar" id="admin-sidebar">
         <div className="admin-brand">⚜ SynPe Admin</div>
-        <nav className="admin-nav">
+        <nav className="admin-nav" aria-label="Điều hướng quản trị">
           {NAV_ITEMS.map(item => (
             <button
               key={item.id}
               type="button"
               className={`admin-nav-btn ${activePage === item.id ? 'active' : ''}`}
-              onClick={() => setActivePage(item.id)}
+              onClick={() => handleNavigation(item.id)}
+              title={isSidebarCollapsed ? item.label : undefined}
+              aria-current={activePage === item.id ? 'page' : undefined}
             >
               {item.icon}
               <span>{item.label}</span>
@@ -98,6 +140,30 @@ export default function AdminLayout({ onProfileClick }) {
       <div className="admin-main-container">
         {/* Header góc phải */}
         <header className="admin-header">
+          <button
+            type="button"
+            className="admin-sidebar-toggle"
+            onClick={handleSidebarToggle}
+            aria-label={
+              isMobileViewport
+                ? isMobileSidebarOpen
+                  ? 'Đóng menu điều hướng'
+                  : 'Mở menu điều hướng'
+                : isSidebarCollapsed
+                  ? 'Mở rộng thanh điều hướng'
+                  : 'Thu gọn thanh điều hướng'
+            }
+            aria-controls="admin-sidebar"
+            aria-expanded={isMobileViewport ? isMobileSidebarOpen : !isSidebarCollapsed}
+            title={isMobileSidebarOpen ? 'Đóng menu' : 'Điều khiển thanh điều hướng'}
+          >
+            <span className="admin-sidebar-toggle-desktop">
+              {isSidebarCollapsed ? <ChevronRight /> : <ChevronLeft />}
+            </span>
+            <span className="admin-sidebar-toggle-mobile">
+              {isMobileSidebarOpen ? <X /> : <List />}
+            </span>
+          </button>
           <h2 className="admin-header-title">Quản trị hệ thống</h2>
           
           <div className="admin-user-dropdown-container" ref={dropdownRef}>

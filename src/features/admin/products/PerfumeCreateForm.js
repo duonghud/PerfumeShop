@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { getPerfumeFormHeaders, loadPerfumeFormOptions } from './perfumeFormOptions';
 
 export default function PerfumeCreateForm({ onBack, onSuccess }) {
     // State thông tin Perfume
@@ -19,28 +20,28 @@ export default function PerfumeCreateForm({ onBack, onSuccess }) {
     const [perfumeTypes, setPerfumeTypes] = useState([]);
     const [fragrances, setFragrances] = useState([]);
     const [error, setError] = useState('');
+    const [optionsError, setOptionsError] = useState('');
+    const [loadingOptions, setLoadingOptions] = useState(true);
     const [saving, setSaving] = useState(false);
 
-    const getHeaders = () => {
-        const token = localStorage.getItem('token');
-        const headers = { 'Content-Type': 'application/json' };
-        if (token) headers['Authorization'] = `Bearer ${token}`;
-        return headers;
-    };
+    const loadOptions = useCallback(async () => {
+        setLoadingOptions(true);
+        setOptionsError('');
+        try {
+            const options = await loadPerfumeFormOptions();
+            setPerfumeTypes(options.perfumeTypes);
+            setFragrances(options.fragrances);
+            setOptionsError(options.errors.join(' '));
+        } catch (err) {
+            setOptionsError(err.message || 'Không thể tải danh mục cho sản phẩm.');
+        } finally {
+            setLoadingOptions(false);
+        }
+    }, []);
 
     useEffect(() => {
-        // Tải danh sách PerfumeType
-        fetch('http://localhost:8080/perfume-types', { headers: getHeaders() })
-            .then((res) => res.json())
-            .then((data) => setPerfumeTypes(Array.isArray(data) ? data : data.content || []))
-            .catch((err) => console.error(err));
-
-        // Tải danh sách Fragrance (Hương thơm)
-        fetch('http://localhost:8080/fragrances', { headers: getHeaders() })
-            .then((res) => res.json())
-            .then((data) => setFragrances(Array.isArray(data) ? data : data.content || []))
-            .catch((err) => console.error(err));
-    }, []);
+        loadOptions();
+    }, [loadOptions]);
 
     const handleSubmit = async (event) => {
         event.preventDefault();
@@ -74,7 +75,7 @@ export default function PerfumeCreateForm({ onBack, onSuccess }) {
 
             const response = await fetch('http://localhost:8080/perfumes', {
                 method: 'POST',
-                headers: getHeaders(),
+                headers: getPerfumeFormHeaders(),
                 body: JSON.stringify(payload),
             });
 
@@ -92,98 +93,137 @@ export default function PerfumeCreateForm({ onBack, onSuccess }) {
     };
 
     return (
-        <div className="customer-modal" style={{ position: 'relative', margin: '20px auto', maxWidth: '650px' }}>
-            <h2>Thêm nước hoa mới</h2>
-
-            {error && <p style={{ color: 'red' }}>{error}</p>}
-
-            <form onSubmit={handleSubmit}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', textAlign: 'left' }}>
-                    <div>
-                        <label htmlFor="name">Tên nước hoa *</label>
-                        <input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
-                    </div>
-
-                    <div>
-                        <label htmlFor="price">Giá (VNĐ) *</label>
-                        <input id="price" type="number" value={price} onChange={(e) => setPrice(e.target.value)} required />
-                    </div>
-
-                    <div>
-                        <label htmlFor="perfumeTypeId">Loại nước hoa *</label>
-                        <select id="perfumeTypeId" value={perfumeTypeId} onChange={(e) => setPerfumeTypeId(e.target.value)} required>
-                            <option value="">-- Chọn loại nước hoa --</option>
-                            {perfumeTypes.map((type) => (
-                                <option key={type.perfumeTypeId || type.id} value={type.perfumeTypeId || type.id}>
-                                    {type.name}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-
-                    <div>
-                        <label htmlFor="brand">Thương hiệu (Brand)</label>
-                        <input id="brand" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Ví dụ: Chanel, Dior..." />
-                    </div>
-
-                    <div>
-                        <label htmlFor="gender">Giới tính</label>
-                        <select id="gender" value={gender} onChange={(e) => setGender(e.target.value)}>
-                            <option value="Nam">Nam</option>
-                            <option value="Nữ">Nữ</option>
-                            <option value="Unisex">Unisex</option>
-                        </select>
-                    </div>
-
-                    <div>
-                        <label htmlFor="volume">Dung tích (ml)</label>
-                        <input id="volume" type="number" value={volume} onChange={(e) => setVolume(e.target.value)} placeholder="100" />
-                    </div>
-
-                    <div>
-                        <label htmlFor="concentration">Nồng độ</label>
-                        <select id="concentration" value={concentration} onChange={(e) => setConcentration(e.target.value)}>
-                            <option value="EDP">Eau de Parfum (EDP)</option>
-                            <option value="EDT">Eau de Toilette (EDT)</option>
-                            <option value="Parfum">Parfum</option>
-                            <option value="EDC">Eau de Cologne (EDC)</option>
-                        </select>
-                    </div>
-
-                    <div>
-                        <label htmlFor="fragranceId">Nhóm hương (Fragrance)</label>
-                        <select id="fragranceId" value={fragranceId} onChange={(e) => setFragranceId(e.target.value)}>
-                            <option value="">-- Chọn nhóm hương --</option>
-                            {fragrances.map((f) => (
-                                <option key={f.fragranceId || f.id} value={f.fragranceId || f.id}>
-                                    {f.name}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
+        <section className="perfume-form">
+            <header className="perfume-form-header">
+                <div>
+                    <h2>Thêm nước hoa mới</h2>
+                    <p>Nhập thông tin sản phẩm và thông số chi tiết.</p>
                 </div>
+                <button className="perfume-button perfume-button-secondary" type="button" onClick={onBack} disabled={saving}>
+                    Quay lại danh sách
+                </button>
+            </header>
 
-                <div style={{ textAlign: 'left', marginTop: '12px' }}>
-                    <label htmlFor="description">Mô tả chi tiết</label>
-                    <textarea
-                        id="description"
-                        rows="3"
-                        value={description}
-                        onChange={(e) => setDescription(e.target.value)}
-                        placeholder="Nhập mô tả sản phẩm..."
-                        style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid #d1d5db', boxSizing: 'border-box' }}
-                    />
-                </div>
-
-                <div className="customer-modal-actions" style={{ marginTop: '16px' }}>
-                    <button type="submit" disabled={saving}>
-                        {saving ? 'Đang lưu...' : 'Thêm mới'}
+            {optionsError && (
+                <div className="perfume-form-message error" role="alert">
+                    <span>{optionsError}</span>
+                    <button type="button" onClick={loadOptions} disabled={loadingOptions}>
+                        {loadingOptions ? 'Đang tải...' : 'Thử tải lại'}
                     </button>
-                    <button type="button" onClick={onBack} disabled={saving}>
-                        Quay lại
+                </div>
+            )}
+            {error && <p className="perfume-form-message error" role="alert">{error}</p>}
+            {loadingOptions && <p className="perfume-form-message" role="status">Đang tải loại nước hoa và nhóm hương...</p>}
+
+            <form className="perfume-form-body" onSubmit={handleSubmit}>
+                <section className="perfume-form-section">
+                    <h3>Thông tin sản phẩm</h3>
+                    <div className="perfume-form-grid">
+                        <label className="perfume-form-field" htmlFor="perfume-create-name">
+                            Tên nước hoa <span>*</span>
+                            <input id="perfume-create-name" value={name} onChange={(e) => setName(e.target.value)} required />
+                        </label>
+
+                        <label className="perfume-form-field" htmlFor="perfume-create-price">
+                            Giá bán (VNĐ) <span>*</span>
+                            <input id="perfume-create-price" type="number" min="0" step="1" value={price} onChange={(e) => setPrice(e.target.value)} required />
+                        </label>
+
+                        <label className="perfume-form-field" htmlFor="perfume-create-type">
+                            Loại nước hoa <span>*</span>
+                            <select
+                                id="perfume-create-type"
+                                value={perfumeTypeId}
+                                onChange={(e) => setPerfumeTypeId(e.target.value)}
+                                required
+                                disabled={loadingOptions || perfumeTypes.length === 0}
+                            >
+                                <option value="">
+                                    {perfumeTypes.length ? 'Chọn loại nước hoa' : 'Chưa có loại nước hoa'}
+                                </option>
+                                {perfumeTypes.map((type) => {
+                                    const typeId = type.perfumeTypeId ?? type.id;
+                                    return (
+                                        <option key={typeId} value={typeId}>
+                                            {type.name}
+                                        </option>
+                                    );
+                                })}
+                            </select>
+                        </label>
+
+                        <label className="perfume-form-field" htmlFor="perfume-create-brand">
+                            Thương hiệu
+                            <input id="perfume-create-brand" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Ví dụ: Chanel, Dior..." />
+                        </label>
+
+                        <label className="perfume-form-field" htmlFor="perfume-create-detail-name">
+                            Tên hiển thị chi tiết
+                            <input id="perfume-create-detail-name" value={detailName} onChange={(e) => setDetailName(e.target.value)} placeholder="Mặc định dùng tên nước hoa" />
+                        </label>
+                    </div>
+                </section>
+
+                <section className="perfume-form-section">
+                    <h3>Thông số nước hoa</h3>
+                    <div className="perfume-form-grid">
+                        <label className="perfume-form-field" htmlFor="perfume-create-gender">
+                            Đối tượng
+                            <select id="perfume-create-gender" value={gender} onChange={(e) => setGender(e.target.value)}>
+                                <option value="Nam">Nam</option>
+                                <option value="Nữ">Nữ</option>
+                                <option value="Unisex">Unisex</option>
+                            </select>
+                        </label>
+
+                        <label className="perfume-form-field" htmlFor="perfume-create-volume">
+                            Dung tích (ml)
+                            <input id="perfume-create-volume" type="number" min="0" step="1" value={volume} onChange={(e) => setVolume(e.target.value)} placeholder="Ví dụ: 100" />
+                        </label>
+
+                        <label className="perfume-form-field" htmlFor="perfume-create-concentration">
+                            Nồng độ
+                            <select id="perfume-create-concentration" value={concentration} onChange={(e) => setConcentration(e.target.value)}>
+                                <option value="EDP">Eau de Parfum (EDP)</option>
+                                <option value="EDT">Eau de Toilette (EDT)</option>
+                                <option value="Parfum">Parfum</option>
+                                <option value="EDC">Eau de Cologne (EDC)</option>
+                            </select>
+                        </label>
+
+                        <label className="perfume-form-field" htmlFor="perfume-create-fragrance">
+                            Nhóm hương
+                            <select id="perfume-create-fragrance" value={fragranceId} onChange={(e) => setFragranceId(e.target.value)} disabled={loadingOptions}>
+                                <option value="">Không chọn</option>
+                                {fragrances.map((fragrance) => {
+                                    const id = fragrance.fragranceId ?? fragrance.id;
+                                    return <option key={id} value={id}>{fragrance.name}</option>;
+                                })}
+                            </select>
+                        </label>
+
+                        <label className="perfume-form-field perfume-form-field-full" htmlFor="perfume-create-description">
+                            Mô tả chi tiết
+                            <textarea
+                                id="perfume-create-description"
+                                rows="4"
+                                value={description}
+                                onChange={(e) => setDescription(e.target.value)}
+                                placeholder="Mô tả đặc điểm và thông tin nổi bật của sản phẩm..."
+                            />
+                        </label>
+                    </div>
+                </section>
+
+                <div className="perfume-form-actions">
+                    <button className="perfume-button perfume-button-primary" type="submit" disabled={saving || loadingOptions || perfumeTypes.length === 0}>
+                        {saving ? 'Đang lưu...' : 'Thêm sản phẩm'}
+                    </button>
+                    <button className="perfume-button perfume-button-secondary" type="button" onClick={onBack} disabled={saving}>
+                        Hủy
                     </button>
                 </div>
             </form>
-        </div>
+        </section>
     );
 }

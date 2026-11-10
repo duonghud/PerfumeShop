@@ -104,3 +104,208 @@
   cursor: not-allowed;
   opacity: .6;
 }
+
+.perfume-form {
+  width: min(100%, 960px);
+  margin: 0 auto;
+}
+
+.perfume-form-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.perfume-form-header h2 {
+  margin: 0;
+  color: #24221b;
+  font-size: 22px;
+}
+
+.perfume-form-header p {
+  margin: 6px 0 0;
+  color: #777;
+  font-size: 13px;
+}
+
+.perfume-form-body {
+  display: grid;
+  gap: 20px;
+}
+
+.perfume-form-section {
+  padding: 20px;
+  border: 1px solid #eae8e1;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.perfume-form-section h3 {
+  margin: 0 0 18px;
+  color: #353228;
+  font-size: 16px;
+}
+
+.perfume-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.perfume-form-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 7px;
+  color: #45433c;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.perfume-form-field > span {
+  display: inline;
+  color: #b42318;
+}
+
+.perfume-form-field input,
+.perfume-form-field select,
+.perfume-form-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid #dedbd2;
+  border-radius: 8px;
+  background: #fff;
+  color: #25231e;
+  font: inherit;
+  font-size: 14px;
+}
+
+.perfume-form-field textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+
+.perfume-form-field input:focus,
+.perfume-form-field select:focus,
+.perfume-form-field textarea:focus {
+  border-color: #b08d20;
+  outline: 3px solid rgba(212, 175, 55, .18);
+}
+
+.perfume-form-field input:disabled,
+.perfume-form-field select:disabled {
+  background: #f5f4f0;
+  color: #777;
+  cursor: not-allowed;
+}
+
+.perfume-form-field-full {
+  grid-column: 1 / -1;
+}
+
+.perfume-form-message {
+  margin: 0 0 16px;
+  color: #666;
+  font-size: 13px;
+}
+
+.perfume-form-message.error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #b42318;
+}
+
+.perfume-form-message button {
+  flex-shrink: 0;
+  padding: 7px 10px;
+  border: 1px solid #efb4b1;
+  border-radius: 6px;
+  background: #fff;
+  color: #8f1b13;
+  cursor: pointer;
+  font: inherit;
+}
+
+.perfume-form-message button:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+
+.perfume-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.perfume-button {
+  min-height: 40px;
+  padding: 9px 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  transition: background .2s, border-color .2s;
+}
+
+.perfume-button:disabled {
+  cursor: not-allowed;
+  opacity: .6;
+}
+
+.perfume-button-primary {
+  background: #d4af37;
+  color: #17140a;
+}
+
+.perfume-button-primary:hover:not(:disabled) {
+  background: #c19b25;
+}
+
+.perfume-button-secondary {
+  border-color: #dedbd2;
+  background: #fff;
+  color: #4a4841;
+}
+
+.perfume-button-secondary:hover:not(:disabled) {
+  border-color: #bdb8a9;
+  background: #f8f7f3;
+}
+
+@media (max-width: 600px) {
+  .perfume-form-header {
+    flex-direction: column;
+  }
+
+  .perfume-form-header .perfume-button {
+    width: 100%;
+  }
+
+  .perfume-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .perfume-form-section {
+    padding: 16px;
+  }
+
+  .perfume-form-actions {
+    flex-direction: column-reverse;
+  }
+
+  .perfume-form-actions .perfume-button {
+    width: 100%;
+  }
+}

@@ -6,6 +6,7 @@ import PerfumeTable from './PerfumeTable';
 import PerfumeDetailModal from './PerfumeDetailModal';
 import PerfumeCreateForm from './PerfumeCreateForm';
 import PerfumeEditForm from './PerfumeEditForm';
+import './ProductsPage.css';
 
 export default function PerfumesPage() {
     const [perfumes, setPerfumes] = useState([]);
