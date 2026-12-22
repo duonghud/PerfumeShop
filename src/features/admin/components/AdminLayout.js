@@ -1,48 +1,27 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../shared/context/AuthContext';
 import {
-  BarChartFill, PeopleFill, BoxSeam, CartFill, FileImageFill, Coin,
-  BoxSeamFill, PersonCircle, BoxArrowRight, Person, ChevronDown, ChevronLeft, ChevronRight, List, X
+  BarChartFill, PeopleFill, BoxSeam, CartFill, Coin,
+  BoxSeamFill, BoxArrowRight, Person, ChevronDown, ChevronLeft, ChevronRight, List, X
 } from 'react-bootstrap-icons';
-import DashboardPage from '../dashboard/DashboardPage';
-import OrdersPage from '../orders/OrdersPage';
-import ProductsPage from '../products/ProductsPage';
-import AdminsPage from '../admins/AdminsPage';
-import CustomersPage from '../customers/CustomersPage';
-import PaymentMethodsPage from '../payment-methods/PaymentMethodsPage';
-import ImagesPage from '../images/ImagesPage';
-import FragrancePage from '../fragrance/FragrancePage';
-import PerfumeTypesPage from '../Type/PerfumeTypesPage';
+import AdminAvatar from './AdminAvatar';
 
 import './AdminLayout.css';
 
 const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Tổng quan', icon: <BarChartFill /> },
-  { id: 'orders', label: 'Đơn hàng', icon: <CartFill /> },
-  { id: 'products', label: 'Sản phẩm', icon: <BoxSeam /> },
-  { id: 'admins', label: 'Quản trị viên', icon: <PeopleFill /> },
-  { id: 'customers', label: 'Khách hàng', icon: <PeopleFill /> },
-  { id: 'paymentMethods', label: 'Phương thức thanh toán', icon: <Coin /> },
-  { id: 'images', label: 'Hình ảnh', icon: <FileImageFill /> },
-  { id: 'fragrance', label: 'Hương nước hoa', icon: <BoxSeamFill /> },
-  { id: 'type', label: 'Loại nước hoa', icon: <BoxSeamFill /> },
+  { path: '/admin', label: 'Tổng quan', icon: <BarChartFill />, end: true },
+  { path: '/admin/orders', label: 'Đơn hàng', icon: <CartFill /> },
+  { path: '/admin/products', label: 'Sản phẩm', icon: <BoxSeam /> },
+  { path: '/admin/admins', label: 'Quản trị viên', icon: <PeopleFill /> },
+  { path: '/admin/customers', label: 'Khách hàng', icon: <PeopleFill /> },
+  { path: '/admin/payment-methods', label: 'Phương thức thanh toán', icon: <Coin /> },
+  { path: '/admin/fragrance', label: 'Hương nước hoa', icon: <BoxSeamFill /> },
+  { path: '/admin/type', label: 'Loại nước hoa', icon: <BoxSeamFill /> },
+  { path: '/admin/profile', label: 'Thông tin tài khoản', icon: <Person /> },
 ];
 
-const PAGE_COMPONENTS = {
-  dashboard: DashboardPage,
-  orders: OrdersPage,
-  products: ProductsPage,
-  customers: CustomersPage,
-  admins: AdminsPage,
-  paymentMethods: PaymentMethodsPage,
-  images: ImagesPage,
-  fragrance: FragrancePage,
-  type: PerfumeTypesPage,
-};
-
-export default function AdminLayout({ onProfileClick }) {
-  const [activePage, setActivePage] = useState('dashboard');
+export default function AdminLayout() {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -54,14 +33,11 @@ export default function AdminLayout({ onProfileClick }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
-  const ActivePage = PAGE_COMPONENTS[activePage] || DashboardPage;
-
   const currentUser = user || {
     name: 'Nguyễn Văn Admin',
     role: 'Super Admin',
     avatar: null
   };
-
   // Đóng dropdown khi click ra ngoài
   useEffect(() => {
     function handleClickOutside(event) {
@@ -94,11 +70,6 @@ export default function AdminLayout({ onProfileClick }) {
     setIsSidebarCollapsed(isCollapsed => !isCollapsed);
   };
 
-  const handleNavigation = (pageId) => {
-    setActivePage(pageId);
-    setIsMobileSidebarOpen(false);
-  };
-
   const handleLogout = () => {
     setIsDropdownOpen(false);
     if (logout) {
@@ -122,17 +93,17 @@ export default function AdminLayout({ onProfileClick }) {
         <div className="admin-brand">⚜ SynPe Admin</div>
         <nav className="admin-nav" aria-label="Điều hướng quản trị">
           {NAV_ITEMS.map(item => (
-            <button
-              key={item.id}
-              type="button"
-              className={`admin-nav-btn ${activePage === item.id ? 'active' : ''}`}
-              onClick={() => handleNavigation(item.id)}
+            <NavLink
+              key={item.path}
+              to={item.path}
+              end={item.end}
+              className={({ isActive }) => `admin-nav-btn${isActive ? ' active' : ''}`}
+              onClick={() => setIsMobileSidebarOpen(false)}
               title={isSidebarCollapsed ? item.label : undefined}
-              aria-current={activePage === item.id ? 'page' : undefined}
             >
               {item.icon}
               <span>{item.label}</span>
-            </button>
+            </NavLink>
           ))}
         </nav>
       </aside>
@@ -172,16 +143,10 @@ export default function AdminLayout({ onProfileClick }) {
               className="admin-user-profile-btn"
               onClick={() => setIsDropdownOpen(!isDropdownOpen)}
             >
-              <div className="admin-user-avatar">
-                {currentUser.avatar ? (
-                  <img src={currentUser.avatar} alt={currentUser.name} />
-                ) : (
-                  <PersonCircle />
-                )}
-              </div>
+              <AdminAvatar user={currentUser} className="admin-user-avatar" />
               <div className="admin-user-info">
                 <span className="admin-user-name">{currentUser.name}</span>
-                {/* <span className="admin-user-role">{currentUser.role}</span> */}
+                <span className="admin-user-role">{currentUser.role || 'Quản trị viên'}</span>
               </div>
               <ChevronDown className={`admin-chevron ${isDropdownOpen ? 'open' : ''}`} />
             </button>
@@ -194,8 +159,7 @@ export default function AdminLayout({ onProfileClick }) {
                   className="admin-dropdown-item"
                   onClick={() => {
                     setIsDropdownOpen(false);
-                    if (onProfileClick) onProfileClick();
-                    else alert('Mở trang Thông tin Admin');
+                    navigate('/admin/profile');
                   }}
                 >
                   <Person /> <span>Thông tin admin</span>
@@ -215,7 +179,7 @@ export default function AdminLayout({ onProfileClick }) {
 
         {/* Nội dung trang */}
         <main className="admin-content">
-          <ActivePage />
+          <Outlet />
         </main>
       </div>
     </div>

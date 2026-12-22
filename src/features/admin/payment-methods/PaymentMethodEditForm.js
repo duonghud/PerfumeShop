@@ -1,49 +1,35 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { useToast } from '../../../shared/components/ToastProvider';
+import { updatePaymentMethod } from '../../../shared/api/paymentMethodApi';
 
 export default function PaymentMethodEditForm({ paymentMethod, onBack, onSuccess }) {
     const id = paymentMethod.paymentMethodId || paymentMethod.id;
     const [name, setName] = useState(paymentMethod.name || '');
-    const [error, setError] = useState('');
     const [saving, setSaving] = useState(false);
-
-    const getHeaders = () => {
-        const token = localStorage.getItem('token');
-        const headers = {
-            'Content-Type': 'application/json',
-        };
-        if (token) {
-            headers['Authorization'] = `Bearer ${token}`;
-        }
-        return headers;
-    };
+    const savingRef = useRef(false);
+    const toast = useToast();
 
     const handleSubmit = async (event) => {
         event.preventDefault();
+        if (savingRef.current) return;
 
         if (!name.trim()) {
-            setError('Vui lòng nhập tên phương thức thanh toán.');
+            toast.error('Vui lòng nhập tên phương thức thanh toán.');
             return;
         }
 
+        savingRef.current = true;
         try {
             setSaving(true);
-            setError('');
 
-            const response = await fetch(`http://localhost:8080/payment-methods/${id}`, {
-                method: 'PUT',
-                headers: getHeaders(),
-                body: JSON.stringify({ name: name.trim() }),
-            });
+            await updatePaymentMethod(id, { name: name.trim() });
 
-            if (!response.ok) {
-                throw new Error(`Lỗi HTTP! Trạng thái: ${response.status}`);
-            }
-
-            alert('Cập nhật phương thức thanh toán thành công.');
+            toast.success('Cập nhật phương thức thanh toán thành công.');
             onSuccess(); // Quay về danh sách và load lại dữ liệu
         } catch (err) {
-            setError(err.message || 'Không thể lưu thay đổi.');
+            toast.error(err.message || 'Không thể cập nhật phương thức thanh toán.');
         } finally {
+            savingRef.current = false;
             setSaving(false);
         }
     };
@@ -52,9 +38,7 @@ export default function PaymentMethodEditForm({ paymentMethod, onBack, onSuccess
         <div className="customer-modal" style={{ position: 'relative', margin: '20px auto', maxWidth: '500px' }}>
             <h2>Cập nhật phương thức thanh toán (ID: {id})</h2>
 
-            {error && <p style={{ color: 'red' }}>{error}</p>}
-
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} noValidate>
                 <label htmlFor="name">Tên phương thức thanh toán</label>
                 <input
                     id="name"

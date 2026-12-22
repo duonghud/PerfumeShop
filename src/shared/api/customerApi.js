@@ -1,96 +1,38 @@
-const API_URL = 'http://localhost:8080/customers';
+import { apiRequest } from './api';
 
-export const getCustomers = async () => {
-    const token = localStorage.getItem('token');
+export const getCustomers = () => apiRequest('/customers');
 
-    const headers = {
-        'Content-Type': 'application/json',
-    };
+export const searchCustomers = (query) => apiRequest(`/customers/search?query=${encodeURIComponent(query)}`);
 
-    if (token) {
-        headers.Authorization = `Bearer ${token}`;
-    }
-
-    const response = await fetch(API_URL, {
-        method: 'GET',
-        headers,
-    });
-
-    if (!response.ok) {
-        throw new Error(`Lỗi API: ${response.status}`);
-    }
-
-    const data = await response.json();
-
-    console.log('Dữ liệu customers từ API:', data);
-
-    return data;
-};
-
-const getHeaders = () => {
-const headers = {
-'Content-Type': 'application/json',
-};
-
-const token = localStorage.getItem('token');
-
-if (token) {
-    headers.Authorization = `Bearer ${token}`;
-}
-
-return headers;
-
-
-};
-
-const request = async (url, options = {}) => {
-const response = await fetch(url, {
-...options,
-headers: {
-...getHeaders(),
-...options.headers,
-},
-});
-
-if (!response.ok) {
-    if (response.status === 401 || response.status === 403) {
-        throw new Error('Bạn không có quyền truy cập hoặc phiên đăng nhập đã hết hạn.');
-    }
-
-    const message = await response.text();
-    throw new Error(message || `Yêu cầu thất bại (${response.status})`);
-}
-
-if (response.status === 204) {
-    return null;
-}
-
-const text = await response.text();
-return text ? JSON.parse(text) : null;
-
-};
-
-
-// GET: lấy khách hàng theo ID
 export const getCustomerById = (customerId) =>
-request(`${API_URL}/${customerId}`);
+  apiRequest(`/customers/${encodeURIComponent(customerId)}`);
 
-// POST: thêm khách hàng
-export const createCustomer = (customer) =>
-request(`${API_URL}/create`, {
-method: 'POST',
-body: JSON.stringify(customer),
+export const getMyCustomerProfile = () => apiRequest('/customers/me');
+
+export const updateMyCustomerProfile = (profile) =>
+  apiRequest('/customers/me', {
+    method: 'PUT',
+    body: JSON.stringify(profile),
+  });
+
+export const createCustomer = (customer) => apiRequest('/customers/create', {
+  method: 'POST',
+  body: JSON.stringify(customer),
 });
 
-// PUT: cập nhật khách hàng
 export const updateCustomer = (customerId, customer) =>
-request(`${API_URL}/update/${customerId}`, {
-method: 'PUT',
-body: JSON.stringify(customer),
-});
+  apiRequest(`/customers/update/${encodeURIComponent(customerId)}`, {
+    method: 'PUT',
+    body: JSON.stringify(customer),
+  });
 
-// DELETE: xóa khách hàng
 export const deleteCustomer = (customerId) =>
-request(`${API_URL}/delete/${customerId}`, {
-method: 'DELETE',
-});
+  apiRequest(`/customers/${encodeURIComponent(customerId)}`, {
+    method: 'DELETE',
+  });
+
+export const updateCustomerStatus = (customerId, active) =>
+  apiRequest(`/customers/${encodeURIComponent(customerId)}/status`, {
+    method: 'PUT',
+    body: JSON.stringify({ active }),
+  });

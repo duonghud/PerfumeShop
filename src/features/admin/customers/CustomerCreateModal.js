@@ -2,7 +2,6 @@ import React from 'react';
 
 export default function CustomerCreateModal({
     form,
-    error,
     saving,
     onChange,
     onSubmit,
@@ -18,9 +17,7 @@ export default function CustomerCreateModal({
             >
                 <h2 id="customer-create-title">Thêm khách hàng mới</h2>
 
-                {error && <p style={{ color: 'red' }}>{error}</p>}
-
-                <form onSubmit={onSubmit}>
+                <form onSubmit={onSubmit} noValidate>
                     <label htmlFor="fullName">Họ và tên</label>
                     <input
                         id="fullName"

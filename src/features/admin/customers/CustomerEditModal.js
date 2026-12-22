@@ -2,7 +2,6 @@ import React from 'react';
 
 export default function CustomerEditModal({
     form,
-    error,
     saving,
     onChange,
     onSubmit,
@@ -18,9 +17,7 @@ export default function CustomerEditModal({
             >
                 <h2 id="customer-edit-title">Cập nhật khách hàng</h2>
 
-                {error && <p style={{ color: 'red' }}>{error}</p>}
-
-                <form onSubmit={onSubmit}>
+                <form onSubmit={onSubmit} noValidate>
                     <label htmlFor="fullName">Họ và tên</label>
                     <input
                         id="fullName"

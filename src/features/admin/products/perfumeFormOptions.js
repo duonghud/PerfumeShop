@@ -1,11 +1,4 @@
-const API_BASE_URL = 'http://localhost:8080';
-
-export function getPerfumeFormHeaders() {
-    const token = localStorage.getItem('token');
-    const headers = { 'Content-Type': 'application/json' };
-    if (token) headers.Authorization = `Bearer ${token}`;
-    return headers;
-}
+import { apiRequest } from '../../../shared/api/api';
 
 function getCollection(data) {
     if (Array.isArray(data)) return data;
@@ -15,15 +8,11 @@ function getCollection(data) {
 }
 
 async function loadCollection(path, label) {
-    const response = await fetch(`${API_BASE_URL}/${path}`, {
-        headers: getPerfumeFormHeaders(),
-    });
-
-    if (!response.ok) {
-        throw new Error(`Không thể tải ${label} (HTTP ${response.status}).`);
+    try {
+        return getCollection(await apiRequest(`/${path}`));
+    } catch (error) {
+        throw new Error(`Không thể tải ${label}: ${error.message}`);
     }
-
-    return getCollection(await response.json());
 }
 
 export function loadPerfumeFormOptions() {

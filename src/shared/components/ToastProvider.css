@@ -1,0 +1,138 @@
+.toast-stack {
+  position: fixed;
+  z-index: 5000;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  display: flex;
+  width: min(390px, calc(100vw - 32px));
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.app-toast {
+  display: flex;
+  min-height: 70px;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 13px;
+  border: 1px solid;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 12px 34px rgba(24, 35, 29, 0.18);
+  color: #25322b;
+  pointer-events: auto;
+  animation: toast-slide-in 240ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.app-toast--success {
+  border-color: #b7ddc5;
+  background: #f5fcf7;
+}
+
+.app-toast--success .app-toast__icon {
+  color: #21834a;
+}
+
+.app-toast--error {
+  border-color: #f0c2be;
+  background: #fff8f7;
+}
+
+.app-toast--error .app-toast__icon {
+  color: #c43e36;
+}
+
+.app-toast--warning {
+  border-color: #eed79c;
+  background: #fffcf1;
+}
+
+.app-toast--warning .app-toast__icon {
+  color: #b1780c;
+}
+
+.app-toast__icon {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  font-size: 19px;
+}
+
+.app-toast__content {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.app-toast__content strong {
+  color: #26342c;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.app-toast__content span {
+  color: #536159;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.app-toast__close {
+  display: inline-grid;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  place-items: center;
+  margin: -5px -4px 0 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #77827b;
+  cursor: pointer;
+  font-size: 15px;
+}
+
+.app-toast__close:hover {
+  background: rgba(36, 54, 44, 0.08);
+  color: #26342c;
+}
+
+.app-toast--closing {
+  animation: toast-slide-out 220ms ease both;
+}
+
+@keyframes toast-slide-in {
+  from {
+    opacity: 0;
+    transform: translate(12px, 8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes toast-slide-out {
+  to {
+    opacity: 0;
+    transform: translate(12px, 8px);
+  }
+}
+
+@media (max-width: 480px) {
+  .toast-stack {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    width: calc(100vw - 24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-toast,
+  .app-toast--closing {
+    animation-duration: 0.01ms;
+  }
+}

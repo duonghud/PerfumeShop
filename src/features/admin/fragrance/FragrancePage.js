@@ -1,5 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader, Panel, PaginatedList } from '../components/AdminUI';
+import AdminConfirmDialog from '../components/AdminConfirmDialog';
+import { useToast } from '../../../shared/components/ToastProvider';
+import { apiRequest } from '../../../shared/api/api';
 
 import FragranceToolbar from './FragranceToolbar';
 import FragranceTable from './FragranceTable';
@@ -15,8 +18,10 @@ export default function FragrancePage() {
     const [fragrances, setFragrances] = useState([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const [error, setError] = useState('');
+    const [deleting, setDeleting] = useState(false);
+    const [pendingDelete, setPendingDelete] = useState(null);
     const [keyword, setKeyword] = useState('');
+    const toast = useToast();
 
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [showEditModal, setShowEditModal] = useState(false);
@@ -24,33 +29,12 @@ export default function FragrancePage() {
     const [selectedFragrance, setSelectedFragrance] = useState(null);
     const [form, setForm] = useState(initialForm);
 
-    const getHeaders = () => {
-        const token = localStorage.getItem('token');
-        const headers = {
-            'Content-Type': 'application/json',
-        };
-        if (token) {
-            headers['Authorization'] = `Bearer ${token}`;
-        }
-        return headers;
-    };
-
     // 1. Tải danh sách hương thơm (GET /fragrances)
-    const loadFragrances = async () => {
+    const loadFragrances = useCallback(async () => {
         try {
-            setError('');
             setLoading(true);
 
-            const response = await fetch('http://localhost:8080/fragrances', {
-                method: 'GET',
-                headers: getHeaders(),
-            });
-
-            if (!response.ok) {
-                throw new Error(`Lỗi HTTP! Trạng thái: ${response.status}`);
-            }
-
-            const data = await response.json();
+            const data = await apiRequest('/fragrances');
 
             if (Array.isArray(data)) {
                 setFragrances(data);
@@ -60,19 +44,19 @@ export default function FragrancePage() {
                 setFragrances(data.data);
             } else {
                 setFragrances([]);
-                setError('Dữ liệu API trả về không đúng định dạng mảng.');
+                toast.error('Dữ liệu nhóm hương trả về không đúng định dạng.');
             }
         } catch (err) {
             console.error('Lỗi tải hương thơm:', err);
-            setError(err.message || 'Không thể tải danh sách hương thơm.');
+            toast.error(err.message || 'Không thể tải danh sách hương thơm.');
         } finally {
             setLoading(false);
         }
-    };
+    }, [toast]);
 
     useEffect(() => {
         loadFragrances();
-    }, []);
+    }, [loadFragrances]);
 
     // 2. Tìm kiếm hương thơm theo từ khóa
     const filteredFragrances = useMemo(() => {
@@ -94,7 +78,6 @@ export default function FragrancePage() {
         setEditingId(null);
         setForm(initialForm);
         setShowCreateModal(true);
-        setError('');
     };
 
     const openEditForm = (item) => {
@@ -105,7 +88,6 @@ export default function FragrancePage() {
             description: item.description ?? '',
         });
         setShowEditModal(true);
-        setError('');
     };
 
     const handleChange = (event) => {
@@ -120,7 +102,7 @@ export default function FragrancePage() {
         event.preventDefault();
 
         if (!form.name.trim()) {
-            setError('Vui lòng nhập tên hương thơm.');
+            toast.error('Vui lòng nhập tên hương thơm.');
             return;
         }
 
@@ -131,69 +113,62 @@ export default function FragrancePage() {
 
         try {
             setSaving(true);
-            setError('');
 
-            const response = await fetch(url, {
+            await apiRequest(url, {
                 method: method,
-                headers: getHeaders(),
                 body: JSON.stringify(payload),
             });
 
-            if (!response.ok) {
-                throw new Error(`Lỗi HTTP! Trạng thái: ${response.status}`);
-            }
-
-            alert(successMessage);
+            toast.success(successMessage);
             closeModal();
             setForm(initialForm);
             setEditingId(null);
             await loadFragrances();
         } catch (err) {
-            setError(err.message || 'Không thể lưu hương thơm.');
+            toast.error(err.message || 'Không thể lưu hương thơm.');
         } finally {
             setSaving(false);
         }
     };
 
     const handleCreateSubmit = (event) => submitForm(event, {
-        url: 'http://localhost:8080/fragrances/create',
+        url: '/fragrances/create',
         method: 'POST',
         successMessage: 'Thêm hương thơm thành công.',
         closeModal: () => setShowCreateModal(false),
     });
     const handleEditSubmit = (event) => submitForm(event, {
-        url: `http://localhost:8080/fragrances/${editingId}`,
+        url: `/fragrances/${encodeURIComponent(editingId)}`,
         method: 'PUT',
         successMessage: 'Cập nhật hương thơm thành công.',
         closeModal: () => setShowEditModal(false),
     });
 
     // 4. Xóa hương thơm (DELETE /fragrances/{id})
-    const handleDelete = async (item) => {
-        const id = item.fragranceId || item.id;
-        const confirmed = window.confirm(
-            `Bạn có chắc muốn xóa hương thơm "${item.name}" không?`
-        );
+    const handleDelete = (item) => {
+        setPendingDelete(item);
+    };
 
-        if (!confirmed) return;
+    const confirmDelete = async () => {
+        if (!pendingDelete) return;
+        const item = pendingDelete;
+        const id = item.fragranceId || item.id;
 
         try {
-            setError('');
-            const response = await fetch(`http://localhost:8080/fragrances/${id}`, {
+            setDeleting(true);
+            await apiRequest(`/fragrances/${encodeURIComponent(id)}`, {
                 method: 'DELETE',
-                headers: getHeaders(),
             });
-
-            if (!response.ok) {
-                throw new Error(`Lỗi HTTP! Trạng thái: ${response.status}`);
-            }
 
             setFragrances((previous) =>
                 previous.filter((el) => (el.fragranceId || el.id) !== id)
             );
-            alert('Xóa hương thơm thành công.');
+            toast.success('Xóa hương thơm thành công.');
+            setPendingDelete(null);
         } catch (err) {
-            setError(err.message || 'Không thể xóa hương thơm.');
+            toast.error(err.message || 'Không thể xóa hương thơm.');
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -201,7 +176,7 @@ export default function FragrancePage() {
         <>
             <PageHeader>
                 <div>
-                    <h1>Quản lý hương thơm (Fragrance)</h1>
+                    <h1>Quản lý hương thơm</h1>
                     <p>Quản lý các nhóm hương và mô tả chi tiết cho hệ thống nước hoa.</p>
                 </div>
             </PageHeader>
@@ -212,12 +187,6 @@ export default function FragrancePage() {
                     setKeyword={setKeyword}
                     onOpenCreate={openCreateForm}
                 />
-
-                {error && !showCreateModal && !showEditModal && (
-                    <p role="alert" className="customer-error" style={{ color: 'red' }}>
-                        {error}
-                    </p>
-                )}
 
                 {loading ? (
                     <p>Đang tải danh sách hương thơm...</p>
@@ -238,13 +207,11 @@ export default function FragrancePage() {
             {showCreateModal && (
                 <FragranceCreateModal
                     form={form}
-                    error={error}
                     saving={saving}
                     onChange={handleChange}
                     onSubmit={handleCreateSubmit}
                     onClose={() => {
                         setShowCreateModal(false);
-                        setError('');
                     }}
                 />
             )}
@@ -252,17 +219,23 @@ export default function FragrancePage() {
             {showEditModal && (
                 <FragranceEditModal
                     form={form}
-                    error={error}
                     saving={saving}
                     onChange={handleChange}
                     onSubmit={handleEditSubmit}
                     onClose={() => {
                         setShowEditModal(false);
                         setEditingId(null);
-                        setError('');
                     }}
                 />
             )}
+            <AdminConfirmDialog
+                open={Boolean(pendingDelete)}
+                title="Xóa nhóm hương?"
+                message={`Bạn có chắc muốn xóa hương thơm "${pendingDelete?.name || ''}" không?`}
+                loading={deleting}
+                onCancel={() => setPendingDelete(null)}
+                onConfirm={confirmDelete}
+            />
         </>
     );
 }

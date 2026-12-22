@@ -1,5 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader, Panel, PaginatedList } from '../components/AdminUI';
+import AdminConfirmDialog from '../components/AdminConfirmDialog';
+import { useToast } from '../../../shared/components/ToastProvider';
+import { apiRequest } from '../../../shared/api/api';
 
 // Import các component con
 import PerfumeTypeToolbar from './PerfumeTypeToolbar';
@@ -17,8 +20,10 @@ export default function PerfumeTypesPage() {
     const [perfumeTypes, setPerfumeTypes] = useState([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const [error, setError] = useState('');
+    const [deleting, setDeleting] = useState(false);
+    const [pendingDelete, setPendingDelete] = useState(null);
     const [keyword, setKeyword] = useState('');
+    const toast = useToast();
 
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [showEditModal, setShowEditModal] = useState(false);
@@ -26,34 +31,12 @@ export default function PerfumeTypesPage() {
     const [selectedPerfumeType, setSelectedPerfumeType] = useState(null);
     const [form, setForm] = useState(initialForm);
 
-    // Hàm tạo headers chung có kèm Token từ localStorage
-    const getHeaders = () => {
-        const token = localStorage.getItem('token');
-        const headers = {
-            'Content-Type': 'application/json',
-        };
-        if (token) {
-            headers['Authorization'] = `Bearer ${token}`;
-        }
-        return headers;
-    };
-
     // 1. Tải danh sách loại nước hoa (GET /perfume-types)
-    const loadPerfumeTypes = async () => {
+    const loadPerfumeTypes = useCallback(async () => {
         try {
-            setError('');
             setLoading(true);
 
-            const response = await fetch('http://localhost:8080/perfume_types', {
-                method: 'GET',
-                headers: getHeaders(),
-            });
-
-            if (!response.ok) {
-                throw new Error(`Lỗi HTTP! Trạng thái: ${response.status}`);
-            }
-
-            const data = await response.json();
+            const data = await apiRequest('/perfume_types');
 
             if (Array.isArray(data)) {
                 setPerfumeTypes(data);
@@ -63,19 +46,19 @@ export default function PerfumeTypesPage() {
                 setPerfumeTypes(data.data);
             } else {
                 setPerfumeTypes([]);
-                setError('Dữ liệu API trả về không đúng định dạng mảng.');
+                toast.error('Dữ liệu loại nước hoa trả về không đúng định dạng.');
             }
         } catch (err) {
             console.error('Lỗi tải loại nước hoa:', err);
-            setError(err.message || 'Không thể tải danh sách loại nước hoa.');
+            toast.error(err.message || 'Không thể tải danh sách loại nước hoa.');
         } finally {
             setLoading(false);
         }
-    };
+    }, [toast]);
 
     useEffect(() => {
         loadPerfumeTypes();
-    }, []);
+    }, [loadPerfumeTypes]);
 
     // 2. Tìm kiếm theo từ khóa
     const filteredPerfumeTypes = useMemo(() => {
@@ -97,7 +80,6 @@ export default function PerfumeTypesPage() {
         setEditingId(null);
         setForm(initialForm);
         setShowCreateModal(true);
-        setError('');
     };
 
     const openEditForm = (item) => {
@@ -108,7 +90,6 @@ export default function PerfumeTypesPage() {
             description: item.description ?? '',
         });
         setShowEditModal(true);
-        setError('');
     };
 
     const handleChange = (event) => {
@@ -123,7 +104,7 @@ export default function PerfumeTypesPage() {
         event.preventDefault();
 
         if (!form.name.trim()) {
-            setError('Vui lòng nhập tên loại nước hoa.');
+            toast.error('Vui lòng nhập tên loại nước hoa.');
             return;
         }
 
@@ -134,69 +115,62 @@ export default function PerfumeTypesPage() {
 
         try {
             setSaving(true);
-            setError('');
 
-            const response = await fetch(url, {
+            await apiRequest(url, {
                 method: method,
-                headers: getHeaders(),
                 body: JSON.stringify(payload),
             });
 
-            if (!response.ok) {
-                throw new Error(`Lỗi HTTP! Trạng thái: ${response.status}`);
-            }
-
-            alert(successMessage);
+            toast.success(successMessage);
             closeModal();
             setForm(initialForm);
             setEditingId(null);
             await loadPerfumeTypes();
         } catch (err) {
-            setError(err.message || 'Không thể lưu loại nước hoa.');
+            toast.error(err.message || 'Không thể lưu loại nước hoa.');
         } finally {
             setSaving(false);
         }
     };
 
     const handleCreateSubmit = (event) => submitForm(event, {
-        url: 'http://localhost:8080/perfume_types/create',
+        url: '/perfume_types/create',
         method: 'POST',
         successMessage: 'Thêm loại nước hoa thành công.',
         closeModal: () => setShowCreateModal(false),
     });
     const handleEditSubmit = (event) => submitForm(event, {
-        url: `http://localhost:8080/perfume_types/${editingId}`,
+        url: `/perfume_types/${encodeURIComponent(editingId)}`,
         method: 'PUT',
         successMessage: 'Cập nhật loại nước hoa thành công.',
         closeModal: () => setShowEditModal(false),
     });
 
     // 4. Xóa loại nước hoa (DELETE /perfume-types/{id})
-    const handleDelete = async (item) => {
-        const id = item.perfumeTypeId || item.id;
-        const confirmed = window.confirm(
-            `Bạn có chắc muốn xóa loại nước hoa "${item.name}" không?`
-        );
+    const handleDelete = (item) => {
+        setPendingDelete(item);
+    };
 
-        if (!confirmed) return;
+    const confirmDelete = async () => {
+        if (!pendingDelete) return;
+        const item = pendingDelete;
+        const id = item.perfumeTypeId || item.id;
 
         try {
-            setError('');
-            const response = await fetch(`http://localhost:8080/perfume-types/${id}`, {
+            setDeleting(true);
+            await apiRequest(`/perfume_types/${encodeURIComponent(id)}`, {
                 method: 'DELETE',
-                headers: getHeaders(),
             });
-
-            if (!response.ok) {
-                throw new Error(`Lỗi HTTP! Trạng thái: ${response.status}`);
-            }
 
             setPerfumeTypes((previous) =>
                 previous.filter((el) => (el.perfumeTypeId || el.id) !== id)
             );
-            alert('Xóa loại nước hoa thành công.');
+            toast.success('Xóa loại nước hoa thành công.');
+            setPendingDelete(null);
         } catch (err) {
-            setError(err.message || 'Không thể xóa loại nước hoa.');
+            toast.error(err.message || 'Không thể xóa loại nước hoa.');
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -204,7 +178,7 @@ export default function PerfumeTypesPage() {
         <>
             <PageHeader>
                 <div>
-                    <h1>Quản lý loại nước hoa (Perfume Type)</h1>
+                    <h1>Quản lý loại nước hoa</h1>
                     <p>Quản lý các danh mục phân loại nước hoa trong cửa hàng.</p>
                 </div>
             </PageHeader>
@@ -215,12 +189,6 @@ export default function PerfumeTypesPage() {
                     setKeyword={setKeyword}
                     onOpenCreate={openCreateForm}
                 />
-
-                {error && !showCreateModal && !showEditModal && (
-                    <p role="alert" className="customer-error" style={{ color: 'red' }}>
-                        {error}
-                    </p>
-                )}
 
                 {loading ? (
                     <p>Đang tải danh sách loại nước hoa...</p>
@@ -241,13 +209,11 @@ export default function PerfumeTypesPage() {
             {showCreateModal && (
                 <PerfumeTypeCreateModal
                     form={form}
-                    error={error}
                     saving={saving}
                     onChange={handleChange}
                     onSubmit={handleCreateSubmit}
                     onClose={() => {
                         setShowCreateModal(false);
-                        setError('');
                     }}
                 />
             )}
@@ -255,14 +221,12 @@ export default function PerfumeTypesPage() {
             {showEditModal && (
                 <PerfumeTypeEditModal
                     form={form}
-                    error={error}
                     saving={saving}
                     onChange={handleChange}
                     onSubmit={handleEditSubmit}
                     onClose={() => {
                         setShowEditModal(false);
                         setEditingId(null);
-                        setError('');
                     }}
                 />
             )}
@@ -270,6 +234,14 @@ export default function PerfumeTypesPage() {
             <PerfumeTypeDetailModal
                 perfumeType={selectedPerfumeType}
                 onClose={() => setSelectedPerfumeType(null)}
+            />
+            <AdminConfirmDialog
+                open={Boolean(pendingDelete)}
+                title="Xóa loại nước hoa?"
+                message={`Bạn có chắc muốn xóa loại nước hoa "${pendingDelete?.name || ''}" không?`}
+                loading={deleting}
+                onCancel={() => setPendingDelete(null)}
+                onConfirm={confirmDelete}
             />
         </>
     );

@@ -2,7 +2,6 @@ import React from 'react';
 
 export default function AdminCreateModal({
     form,
-    error,
     saving,
     onChange,
     onSubmit,
@@ -18,9 +17,7 @@ export default function AdminCreateModal({
             >
                 <h2 id="admin-create-title">Thêm quản trị viên mới</h2>
 
-                {error && <p style={{ color: 'red' }}>{error}</p>}
-
-                <form onSubmit={onSubmit}>
+                <form onSubmit={onSubmit} noValidate>
                     <label htmlFor="fullName">Họ và tên</label>
                     <input
                         id="fullName"

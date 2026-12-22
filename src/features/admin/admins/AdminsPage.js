@@ -1,11 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PageHeader, Panel, PaginatedList } from '../components/AdminUI';
+import AdminConfirmDialog from '../components/AdminConfirmDialog';
+import { useToast } from '../../../shared/components/ToastProvider';
+import { apiRequest } from '../../../shared/api/api';
 
 // Import các component con
 import AdminToolbar from './AdminToolbar';
 import AdminTable from './AdminTable';
 import AdminCreateModal from './AdminCreateModal';
 import AdminEditModal from './AdminEditModal';
+import { updateAdminStatus } from '../../../shared/api/adminApi';
 
 const initialForm = {
     fullName: '',
@@ -17,42 +21,23 @@ export default function AdminsPage() {
     const [admins, setAdmins] = useState([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const [error, setError] = useState('');
+    const [deleting, setDeleting] = useState(false);
+    const [pendingDelete, setPendingDelete] = useState(null);
     const [keyword, setKeyword] = useState('');
+    const toast = useToast();
+    const savingRef = useRef(false);
 
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [showEditModal, setShowEditModal] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [form, setForm] = useState(initialForm);
 
-    // Hàm tạo headers chung có kèm Token từ localStorage
-    const getHeaders = () => {
-        const token = localStorage.getItem('token');
-        const headers = {
-            'Content-Type': 'application/json',
-        };
-        if (token) {
-            headers['Authorization'] = `Bearer ${token}`;
-        }
-        return headers;
-    };
-
     // 1. Tải danh sách quản trị viên (GET /admins)
-    const loadAdmins = async () => {
+    const loadAdmins = useCallback(async () => {
         try {
-            setError('');
             setLoading(true);
 
-            const response = await fetch('http://localhost:8080/admins', {
-                method: 'GET',
-                headers: getHeaders(),
-            });
-
-            if (!response.ok) {
-                throw new Error(`Lỗi HTTP! Trạng thái: ${response.status}`);
-            }
-
-            const data = await response.json();
+            const data = await apiRequest('/admins');
 
             if (Array.isArray(data)) {
                 setAdmins(data);
@@ -62,19 +47,19 @@ export default function AdminsPage() {
                 setAdmins(data.data);
             } else {
                 setAdmins([]);
-                setError('Dữ liệu API trả về không đúng định dạng mảng.');
+                toast.error('Dữ liệu API quản trị viên trả về không đúng định dạng.');
             }
         } catch (err) {
             console.error('Lỗi tải quản trị viên:', err);
-            setError(err.message || 'Không thể tải danh sách quản trị viên.');
+            toast.error(err.message || 'Không thể tải danh sách quản trị viên.');
         } finally {
             setLoading(false);
         }
-    };
+    }, [toast]);
 
     useEffect(() => {
         loadAdmins();
-    }, []);
+    }, [loadAdmins]);
 
     // 2. Tìm kiếm quản trị viên theo từ khóa
     const filteredAdmins = useMemo(() => {
@@ -95,7 +80,6 @@ export default function AdminsPage() {
     const openCreateForm = () => {
         setForm(initialForm);
         setShowCreateModal(true);
-        setError('');
     };
 
     const openEditForm = (item) => {
@@ -106,7 +90,6 @@ export default function AdminsPage() {
             email: item.email ?? '',
         });
         setShowEditModal(true);
-        setError('');
     };
 
     const handleChange = (event) => {
@@ -120,12 +103,17 @@ export default function AdminsPage() {
     // 3. Thêm mới hoặc Cập nhật quản trị viên (POST / PUT)
     const handleSubmit = async (event) => {
         event.preventDefault();
+        if (savingRef.current) return;
 
         const fullName = form?.fullName ?? '';
         const email = form?.email ?? '';
 
         if (!fullName.trim() || !email.trim()) {
-            setError('Vui lòng nhập đầy đủ họ tên và email.');
+            toast.error('Vui lòng nhập đầy đủ họ tên và email.');
+            return;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+            toast.error('Vui lòng nhập địa chỉ email hợp lệ.');
             return;
         }
 
@@ -138,36 +126,31 @@ export default function AdminsPage() {
         if (!editingId) {
             const password = form?.password ?? '';
             if (!password.trim()) {
-                setError('Vui lòng nhập mật khẩu cho quản trị viên mới.');
+                toast.error('Vui lòng nhập mật khẩu cho quản trị viên mới.');
                 return;
             }
             payload.password = password;
         }
 
+        savingRef.current = true;
         try {
             setSaving(true);
-            setError('');
 
             const url = editingId
-                ? `http://localhost:8080/admins/update/${editingId}`
-                : 'http://localhost:8080/admins/create';
+                ? `/admins/update/${encodeURIComponent(editingId)}`
+                : '/admins/create';
             const method = editingId ? 'PUT' : 'POST';
 
-            const response = await fetch(url, {
+            await apiRequest(url, {
                 method: method,
-                headers: getHeaders(),
                 body: JSON.stringify(payload),
             });
 
-            if (!response.ok) {
-                throw new Error(`Lỗi HTTP! Trạng thái: ${response.status}`);
-            }
-
             if (editingId) {
-                alert('Cập nhật quản trị viên thành công.');
+                toast.success('Cập nhật quản trị viên thành công.');
                 setShowEditModal(false);
             } else {
-                alert('Thêm quản trị viên thành công.');
+                toast.success('Thêm quản trị viên thành công.');
                 setShowCreateModal(false);
             }
 
@@ -175,38 +158,51 @@ export default function AdminsPage() {
             setEditingId(null);
             await loadAdmins();
         } catch (err) {
-            setError(err.message || 'Không thể lưu quản trị viên.');
+            toast.error(err.message || 'Không thể lưu quản trị viên.');
         } finally {
+            savingRef.current = false;
             setSaving(false);
         }
     };
 
     // 4. Xóa quản trị viên (DELETE /admins/{id})
-    const handleDelete = async (item) => {
-        const id = item.adminId || item.id;
-        const confirmed = window.confirm(
-            `Bạn có chắc muốn xóa quản trị viên "${item.fullName}" không?`
-        );
+    const handleDelete = (item, activating = false) => {
+        if (activating) {
+            updateAdminStatus(item.adminId || item.id, true)
+                .then(() => {
+                    setAdmins(current => current.map(admin => (
+                        (admin.adminId || admin.id) === (item.adminId || item.id)
+                            ? { ...admin, active: true }
+                            : admin
+                    )));
+                    toast.success('Đã kích hoạt tài khoản quản trị viên.');
+                })
+                .catch(err => toast.error(err.message || 'Không thể kích hoạt quản trị viên.'));
+            return;
+        }
+        setPendingDelete(item);
+    };
 
-        if (!confirmed) return;
+    const confirmDelete = async () => {
+        if (!pendingDelete) return;
+        const item = pendingDelete;
+        const id = item.adminId || item.id;
 
         try {
-            setError('');
-            const response = await fetch(`http://localhost:8080/admins/${id}`, {
+            setDeleting(true);
+            await apiRequest(`/admins/${encodeURIComponent(id)}`, {
                 method: 'DELETE',
-                headers: getHeaders(),
             });
 
-            if (!response.ok) {
-                throw new Error(`Lỗi HTTP! Trạng thái: ${response.status}`);
-            }
-
-            setAdmins((previous) =>
-                previous.filter((el) => (el.adminId || el.id) !== id)
-            );
-            alert('Xóa quản trị viên thành công.');
+            setAdmins(previous => previous.map(admin => (
+                (admin.adminId || admin.id) === id ? { ...admin, active: false } : admin
+            )));
+            toast.success('Đã vô hiệu hóa tài khoản quản trị viên.');
+            setPendingDelete(null);
         } catch (err) {
-            setError(err.message || 'Không thể xóa quản trị viên.');
+            toast.error(err.message || 'Không thể xóa quản trị viên.');
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -214,7 +210,7 @@ export default function AdminsPage() {
         <>
             <PageHeader>
                 <div>
-                    <h1>Quản lý Quản trị viên (Admin)</h1>
+                    <h1>Quản lý Quản trị viên</h1>
                     <p>Quản lý tài khoản và thông tin các quản trị viên hệ thống.</p>
                 </div>
             </PageHeader>
@@ -225,12 +221,6 @@ export default function AdminsPage() {
                     setKeyword={setKeyword}
                     onOpenCreate={openCreateForm}
                 />
-
-                {error && !showCreateModal && !showEditModal && (
-                    <p role="alert" className="customer-error" style={{ color: 'red' }}>
-                        {error}
-                    </p>
-                )}
 
                 {loading ? (
                     <p>Đang tải danh sách quản trị viên...</p>
@@ -250,13 +240,11 @@ export default function AdminsPage() {
             {showCreateModal && (
                 <AdminCreateModal
                     form={form}
-                    error={error}
                     saving={saving}
                     onChange={handleChange}
                     onSubmit={handleSubmit}
                     onClose={() => {
                         setShowCreateModal(false);
-                        setError('');
                     }}
                 />
             )}
@@ -264,17 +252,23 @@ export default function AdminsPage() {
             {showEditModal && (
                 <AdminEditModal
                     form={form}
-                    error={error}
                     saving={saving}
                     onChange={handleChange}
                     onSubmit={handleSubmit}
                     onClose={() => {
                         setShowEditModal(false);
                         setEditingId(null);
-                        setError('');
                     }}
                 />
             )}
+            <AdminConfirmDialog
+                open={Boolean(pendingDelete)}
+                title="Vô hiệu hóa quản trị viên?"
+                message={`Bạn có chắc muốn vô hiệu hóa tài khoản "${pendingDelete?.fullName || ''}" không?`}
+                loading={deleting}
+                onCancel={() => setPendingDelete(null)}
+                onConfirm={confirmDelete}
+            />
         </>
     );
 }

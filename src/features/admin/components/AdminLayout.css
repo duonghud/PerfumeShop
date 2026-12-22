@@ -61,6 +61,7 @@
   cursor: pointer;
   font-size: 13px;
   text-align: left;
+  text-decoration: none;
   white-space: nowrap;
   transition: color 0.2s, background 0.2s;
 }
@@ -181,7 +182,9 @@
   border-radius: 50%;
   background: #0b0d13;
   color: #d4af37;
-  font-size: 22px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
 }
 
 .admin-user-avatar img {

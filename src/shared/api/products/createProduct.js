@@ -1,8 +1,9 @@
 import { apiRequest } from '../api';
+import { createProductFormData } from './productFormData';
 
-export function createProduct(product) {
-  return apiRequest('/perfumes', {
+export function createProduct(product, file) {
+  return apiRequest('/perfumes/create', {
     method: 'POST',
-    body: JSON.stringify(product),
+    body: createProductFormData(product, file),
   });
 }

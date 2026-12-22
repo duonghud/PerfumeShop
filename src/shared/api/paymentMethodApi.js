@@ -1,61 +1,19 @@
-const API_BASE_URL = 'http://localhost:8080/payment_methods';
-const getHeaders = () => {
-    const token = localStorage.getItem('token');
-    const headers = {
-        'Content-Type': 'application/json',
-    };
-    if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-    }
-    return headers;
-};
+import { apiRequest } from './api';
 
-// Lấy danh sách phương thức thanh toán
-export const getPaymentMethods = async () => {
-    const response = await fetch(API_BASE_URL, {
-        method: 'GET',
-        headers: getHeaders(),
-    });
-    if (!response.ok) {
-        throw new Error('Lỗi khi tải danh sách phương thức thanh toán.');
-    }
-    return response.json();
-};
+export const getPaymentMethods = () => apiRequest('/payment_methods');
 
-// Thêm mới
-export const createPaymentMethod = async (paymentData) => {
-    const response = await fetch(API_BASE_URL, {
-        method: 'POST',
-        headers: getHeaders(),
-        body: JSON.stringify(paymentData),
-    });
-    if (!response.ok) {
-        throw new Error('Lỗi khi thêm phương thức thanh toán.');
-    }
-    return response.json();
-};
+export const getPaymentMethod = (id) => apiRequest(`/payment_methods/${encodeURIComponent(id)}`);
 
-// Cập nhật
-export const updatePaymentMethod = async (id, paymentData) => {
-    const response = await fetch(`${API_BASE_URL}/${id}`, {
-        method: 'PUT',
-        headers: getHeaders(),
-        body: JSON.stringify(paymentData),
-    });
-    if (!response.ok) {
-        throw new Error('Lỗi khi cập nhật phương thức thanh toán.');
-    }
-    return response.json();
-};
+export const createPaymentMethod = (paymentData) => apiRequest('/payment_methods/create', {
+  method: 'POST',
+  body: JSON.stringify(paymentData),
+});
 
-// Xóa
-export const deletePaymentMethod = async (id) => {
-    const response = await fetch(`${API_BASE_URL}/${id}`, {
-        method: 'DELETE',
-        headers: getHeaders(),
-    });
-    if (!response.ok) {
-        throw new Error('Lỗi khi xóa phương thức thanh toán.');
-    }
-    return true;
-};
+export const updatePaymentMethod = (id, paymentData) => apiRequest(`/payment_methods/update/${encodeURIComponent(id)}`, {
+  method: 'PUT',
+  body: JSON.stringify(paymentData),
+});
+
+export const deletePaymentMethod = (id) => apiRequest(`/payment_methods/${encodeURIComponent(id)}`, {
+  method: 'DELETE',
+});

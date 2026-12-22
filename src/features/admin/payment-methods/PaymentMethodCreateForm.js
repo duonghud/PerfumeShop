@@ -1,48 +1,34 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { useToast } from '../../../shared/components/ToastProvider';
+import { createPaymentMethod } from '../../../shared/api/paymentMethodApi';
 
 export default function PaymentMethodCreateForm({ onBack, onSuccess }) {
     const [name, setName] = useState('');
-    const [error, setError] = useState('');
     const [saving, setSaving] = useState(false);
-
-    const getHeaders = () => {
-        const token = localStorage.getItem('token');
-        const headers = {
-            'Content-Type': 'application/json',
-        };
-        if (token) {
-            headers['Authorization'] = `Bearer ${token}`;
-        }
-        return headers;
-    };
+    const savingRef = useRef(false);
+    const toast = useToast();
 
     const handleSubmit = async (event) => {
         event.preventDefault();
+        if (savingRef.current) return;
 
         if (!name.trim()) {
-            setError('Vui lòng nhập tên phương thức thanh toán.');
+            toast.error('Vui lòng nhập tên phương thức thanh toán.');
             return;
         }
 
+        savingRef.current = true;
         try {
             setSaving(true);
-            setError('');
 
-            const response = await fetch('http://localhost:8080/payment_methodss/create', {
-                method: 'POST',
-                headers: getHeaders(),
-                body: JSON.stringify({ name: name.trim() }),
-            });
+            await createPaymentMethod({ name: name.trim() });
 
-            if (!response.ok) {
-                throw new Error(`Lỗi HTTP! Trạng thái: ${response.status}`);
-            }
-
-            alert('Thêm phương thức thanh toán thành công.');
+            toast.success('Thêm phương thức thanh toán thành công.');
             onSuccess(); // Quay về danh sách và load lại dữ liệu
         } catch (err) {
-            setError(err.message || 'Không thể lưu phương thức thanh toán.');
+            toast.error(err.message || 'Không thể thêm phương thức thanh toán.');
         } finally {
+            savingRef.current = false;
             setSaving(false);
         }
     };
@@ -51,9 +37,7 @@ export default function PaymentMethodCreateForm({ onBack, onSuccess }) {
         <div className="customer-modal" style={{ position: 'relative', margin: '20px auto', maxWidth: '500px' }}>
             <h2>Thêm phương thức thanh toán mới</h2>
 
-            {error && <p style={{ color: 'red' }}>{error}</p>}
-
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} noValidate>
                 <label htmlFor="name">Tên phương thức thanh toán</label>
                 <input
                     id="name"

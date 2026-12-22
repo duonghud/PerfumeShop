@@ -1,0 +1,91 @@
+.admin-confirm-backdrop {
+  position: fixed;
+  z-index: 3000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(3px);
+  animation: admin-confirm-fade-in 160ms ease both;
+}
+
+.admin-confirm-dialog {
+  width: min(100%, 420px);
+  padding: 24px;
+  border: 1px solid rgba(31, 41, 55, 0.1);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.24);
+  animation: admin-confirm-slide-up 180ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.admin-confirm-dialog h2 {
+  margin: 0 0 9px;
+  color: #1f2937;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.admin-confirm-dialog p {
+  margin: 0;
+  color: #687386;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.admin-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 24px;
+}
+
+.admin-confirm-actions button {
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 1px solid #d9dee7;
+  border-radius: 7px;
+  background: #fff;
+  color: #465164;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.admin-confirm-actions button:hover:not(:disabled) {
+  background: #f7f8fa;
+}
+
+.admin-confirm-actions .admin-confirm-danger {
+  border-color: #b83232;
+  background: #c43d3d;
+  color: #fff;
+}
+
+.admin-confirm-actions .admin-confirm-danger:hover:not(:disabled) {
+  background: #a92f2f;
+}
+
+.admin-confirm-actions button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+@keyframes admin-confirm-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes admin-confirm-slide-up {
+  from { opacity: 0; transform: translateY(8px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-confirm-backdrop,
+  .admin-confirm-dialog {
+    animation-duration: 0.01ms;
+  }
+}

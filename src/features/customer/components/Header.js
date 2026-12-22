@@ -6,7 +6,7 @@ import { useCart } from '../../../shared/context/CartContext';
 import { useAuth } from '../../../shared/context/AuthContext';
 
 const Header = () => {
-  const { totalItems, dispatch } = useCart();
+  const { totalItems } = useCart();
   const { user, logout, openLogin, openRegister } = useAuth();
   const [search, setSearch] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -64,11 +64,14 @@ const Header = () => {
                   <div className="ud-header">
                     <div className="ud-avatar">{user.avatar}</div>
                     <div>
-                      <strong>{user.name}</strong>
+                      <strong className='ud-name'>{user.name}</strong>
                       <span>{user.email}</span>
                     </div>
                   </div>
                   <div className="ud-divider" />
+                  <button className="ud-item" onClick={() => { setUserMenuOpen(false); navigate('/account'); }}>
+                    <Person size={15} /> Thông tin cá nhân
+                  </button>
                   <button className="ud-item" onClick={() => { setUserMenuOpen(false); navigate('/orders'); }}>
                     <PersonCircle size={15} /> Lịch sử đặt hàng
                   </button>
@@ -86,7 +89,7 @@ const Header = () => {
           )}
         </div>
 
-        <button className="icon-btn cart-btn" title="Giỏ hàng" onClick={() => dispatch({ type: 'OPEN_CART' })}>
+        <button className="icon-btn cart-btn" title="Giỏ hàng" onClick={() => navigate('/cart')}>
           <Basket size={22} />
           {totalItems > 0 && <span className="badge">{totalItems}</span>}
         </button>
@@ -167,6 +170,7 @@ const UserDropdown = styled.div`
   body:not(.dark) & { background: #fff; border-color: #eee; box-shadow: 0 8px 24px rgba(0,0,0,0.12); }
 
   .ud-header { display: flex; align-items: center; gap: 12px; padding: 12px 12px 14px;
+
     .ud-avatar { width: 38px; height: 38px; border-radius: 50%;
       background: linear-gradient(135deg,#D4AF37,#c9a227); color: #000; font-weight: 800;
       font-size: 16px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
@@ -174,14 +178,16 @@ const UserDropdown = styled.div`
     span { font-size: 12px; color: #888; display: block; max-width: 160px;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 
+      .ud-name { color: #000000; }
+      
   .ud-divider { height: 1px; background: rgba(255,255,255,0.08); margin: 0 4px 6px;
-    body:not(.dark) & { background: #f0f0f0; } }
+    body:not(.dark) & { background: #0f0f0f; } }
 
-  .ud-item { width: 100%; background: transparent; border: none; color: inherit; text-align: left;
+  .ud-item { width: 100%; background: transparent; border: none; color: black; text-align: left;
     padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 14px;
     display: flex; align-items: center; gap: 10px; transition: background 0.2s;
     &:hover { background: rgba(255,255,255,0.06); }
-    body:not(.dark) &:hover { background: #f5f5f5; }
+    body:not(.dark) &:hover { background: #6d6969; }
     &.danger { color: #e74c3c; &:hover { background: rgba(231,76,60,0.1); } }
   }
 `;

@@ -2,7 +2,6 @@ import React from 'react';
 
 export default function PerfumeTypeEditModal({
     form,
-    error,
     saving,
     onChange,
     onSubmit,
@@ -18,9 +17,7 @@ export default function PerfumeTypeEditModal({
             >
                 <h2 id="perfume-type-edit-title">Cập nhật loại nước hoa</h2>
 
-                {error && <p style={{ color: 'red' }}>{error}</p>}
-
-                <form onSubmit={onSubmit}>
+                <form onSubmit={onSubmit} noValidate>
                     <label htmlFor="perfume-type-edit-name">Tên loại nước hoa</label>
                     <input
                         id="perfume-type-edit-name"

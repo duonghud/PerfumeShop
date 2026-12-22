@@ -1,41 +1,97 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import styled, { keyframes } from 'styled-components';
 import { useCart } from '../../../shared/context/CartContext';
 import { useAuth } from '../../../shared/context/AuthContext';
-import { CheckCircleFill, CreditCard2Front, Cash, Building, Truck, Shield, ArrowLeft } from 'react-bootstrap-icons';
+import { CheckCircleFill, Cash, ArrowLeft } from 'react-bootstrap-icons';
 import { useNavigate } from 'react-router-dom';
-import { createOrderApi } from '../../../shared/api/api';
+import { createIdempotencyKey, createOrderApi } from '../../../shared/api/api';
+import { getPaymentMethods } from '../../../shared/api/paymentMethodApi';
+import ProductImage from '../../../shared/components/ProductImage';
+import { getMyCustomerProfile } from '../../../shared/api/customerApi';
 
 const fmt = v => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(v);
 
-const SHIPPING_OPTIONS = [
-  { id: 'standard', label: 'Giao hàng tiêu chuẩn', desc: '3–5 ngày làm việc', price: 30000 },
-  { id: 'express', label: 'Giao hàng nhanh', desc: '1–2 ngày làm việc', price: 60000 },
-  { id: 'same_day', label: 'Giao hàng trong ngày', desc: 'Nội thành HN & HCM', price: 100000 },
-];
-
-const PAYMENT_METHODS = [
-  { id: 'cod', icon: <Cash size={20} />, label: 'Tiền mặt khi nhận hàng (COD)' },
-  { id: 'card', icon: <CreditCard2Front size={20} />, label: 'Thẻ tín dụng / Ghi nợ' },
-  { id: 'bank', icon: <Building size={20} />, label: 'Chuyển khoản ngân hàng' },
-];
+const getPaymentMethodId = (method) => method?.paymentMethodId ?? method?.id;
 
 const Checkout = () => {
   const { items, totalPrice, dispatch } = useCart();
-  const { user } = useAuth();
+  const { user, openLogin } = useAuth();
   const navigate = useNavigate();
 
-  const [step, setStep] = useState(1); // 1=info, 2=shipping, 3=payment, 4=done
+  const [step, setStep] = useState(1); // 1=delivery info, 2=payment, 3=done
   const [info, setInfo] = useState({
-    name: user?.name || '', email: user?.email || '',
-    phone: '', address: '', city: '', note: '',
+    name: user?.name || '',
+    phone: user?.phone || '', address: '', city: '', note: '',
   });
-  const [shipping, setShipping] = useState('standard');
-  const [payment, setPayment] = useState('cod');
+  const [paymentMethods, setPaymentMethods] = useState([]);
+  const [payment, setPayment] = useState('');
+  const [paymentMethodsLoading, setPaymentMethodsLoading] = useState(false);
+  const [paymentMethodsError, setPaymentMethodsError] = useState('');
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const submittingRef = useRef(false);
+  const idempotencyKey = useRef(createIdempotencyKey());
 
-  if (items.length === 0 && step !== 4) {
+  useEffect(() => {
+    if (!user || user.accountType !== 'customer') {
+      openLogin('/checkout');
+      return;
+    }
+
+    let active = true;
+    getMyCustomerProfile()
+      .then((data) => {
+        if (!active) return;
+        const profile = data?.data || data?.customer || data;
+        if (!profile) return;
+        setProfileError('');
+        setInfo((current) => ({
+          ...current,
+          name: profile.fullName || current.name,
+          phone: profile.phone || current.phone,
+          address: profile.address || current.address,
+          city: profile.city || profile.province || current.city,
+        }));
+      })
+      .catch((error) => {
+        if (active) setProfileError(error.message || 'Không thể tải thông tin tài khoản. Vui lòng nhập thông tin giao hàng.');
+      });
+
+    return () => { active = false; };
+  }, [openLogin, user]);
+
+  useEffect(() => {
+    if (step !== 2) return undefined;
+
+    let active = true;
+    setPaymentMethodsLoading(true);
+    setPaymentMethodsError('');
+
+    getPaymentMethods()
+      .then((methods) => {
+        if (!Array.isArray(methods)) {
+          throw new Error('Danh sách phương thức thanh toán không hợp lệ.');
+        }
+        if (!active) return;
+        setPaymentMethods(methods.filter((method) => (
+          getPaymentMethodId(method) != null && typeof method.name === 'string' && method.name.trim()
+        )));
+        setPayment('');
+      })
+      .catch((error) => {
+        if (!active) return;
+        setPaymentMethods([]);
+        setPaymentMethodsError(error.message || 'Không thể tải phương thức thanh toán.');
+      })
+      .finally(() => {
+        if (active) setPaymentMethodsLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [step]);
+
+  if (items.length === 0 && step !== 3) {
     return (
       <EmptyWrap>
         <p>🛒 Giỏ hàng của bạn đang trống</p>
@@ -44,14 +100,9 @@ const Checkout = () => {
     );
   }
 
-  const shippingFee = SHIPPING_OPTIONS.find(s => s.id === shipping)?.price || 0;
-  const grandTotal = totalPrice + shippingFee;
-
   const validate = () => {
     const e = {};
     if (!info.name.trim()) e.name = 'Vui lòng nhập họ tên';
-    if (!info.email.trim()) e.email = 'Vui lòng nhập email';
-    if (!/^\S+@\S+\.\S+$/.test(info.email)) e.email = 'Email không hợp lệ';
     if (!info.phone.trim()) e.phone = 'Vui lòng nhập số điện thoại';
     if (!/^(0|\+84)[0-9]{9}$/.test(info.phone.replace(/\s/g, ''))) e.phone = 'Số điện thoại không hợp lệ';
     if (!info.address.trim()) e.address = 'Vui lòng nhập địa chỉ';
@@ -67,53 +118,45 @@ const Checkout = () => {
   };
 
   const handleOrder = async () => {
+    if (submittingRef.current) return;
+    if (!user || user.accountType !== 'customer') {
+      window.alert('Vui lòng đăng nhập tài khoản khách hàng để đặt hàng.');
+      openLogin();
+      return;
+    }
+    if (items.some(item => !Number.isSafeInteger(item.qty) || item.qty < 1 || item.qty > 2147483647)) {
+      window.alert('Giỏ hàng có số lượng không hợp lệ. Vui lòng kiểm tra lại sản phẩm trước khi đặt hàng.');
+      return;
+    }
+    submittingRef.current = true;
     setLoading(true);
     try {
-      const shippingOption = SHIPPING_OPTIONS.find(s => s.id === shipping);
-      const shippingFeeAmt = shippingOption?.price || 0;
       const orderPayload = {
-        customerName: info.name,
-        customerEmail: info.email,
+        recipientName: info.name,
         phone: info.phone,
-        address: `${info.address}, ${info.city}`,
+        address: info.address,
+        city: info.city,
         note: info.note,
-        shippingMethod: shipping,
-        shippingFee: shippingFeeAmt,
         paymentMethod: payment,
-        items: items.map(i => ({ productId: i.id, perfumeId: i.id, quantity: i.qty, price: i.discount })),
-        subtotal: totalPrice,
-        totalAmount: totalPrice + shippingFeeAmt,
+        items: items.map(i => ({ productId: i.id, quantity: i.qty })),
+        idempotencyKey: idempotencyKey.current,
       };
       const response = await createOrderApi(orderPayload);
-      const savedOrder = response?.data || response?.order || response;
-      const orderId = savedOrder?.id || savedOrder?.orderId || savedOrder?.invoiceId || `SPE${Date.now().toString().slice(-6)}`;
+      if (!response || response.orderId == null || !Array.isArray(response.items)) {
+        throw new Error('Backend trả về dữ liệu đơn hàng không hợp lệ; giỏ hàng vẫn được giữ lại.');
+      }
+      const orderId = response.orderId;
       window.__lastOrderId = orderId;
-      const localOrder = {
-        id: orderId,
-        createdAt: savedOrder?.createdAt || new Date().toISOString(),
-        userId: user?.id || null,
-        userName: info.name,
-        userEmail: info.email,
-        phone: info.phone,
-        address: `${info.address}, ${info.city}`,
-        note: info.note,
-        shipping: { ...shippingOption, fee: shippingFeeAmt },
-        payment,
-        items: items.map(i => ({ id: i.id, name: i.name, brand: i.brand, img: i.img, price: i.discount, qty: i.qty })),
-        subtotal: totalPrice,
-        shippingFee: shippingFeeAmt,
-        total: totalPrice + shippingFeeAmt,
-        status: savedOrder?.status || 'pending',
-      };
-      const allOrders = JSON.parse(localStorage.getItem('synpe_orders') || '[]');
-      allOrders.unshift(localOrder);
-      localStorage.setItem('synpe_orders', JSON.stringify(allOrders));
       dispatch({ type: 'CLEAR_CART' });
-      setStep(4);
+      setStep(3);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) {
-      window.alert(`Không thể đặt hàng: ${error.message}`);
+      const message = error.status === 403
+        ? 'Phiên đăng nhập hiện tại không có quyền đặt hàng. Hãy đăng xuất và đăng nhập lại bằng tài khoản khách hàng.'
+        : error.message;
+      window.alert(`Không thể đặt hàng: ${message}`);
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -123,7 +166,7 @@ const Checkout = () => {
     setErrors(prev => ({ ...prev, [k]: '' }));
   };
 
-  if (step === 4) {
+  if (step === 3) {
     return (
       <SuccessWrap>
         <div className="icon"><CheckCircleFill size={72} /></div>
@@ -137,7 +180,7 @@ const Checkout = () => {
     );
   }
 
-  const STEPS = ['Thông tin', 'Vận chuyển', 'Thanh toán'];
+  const STEPS = ['Thông tin giao hàng', 'Thanh toán'];
 
   return (
     <Wrapper>
@@ -168,6 +211,7 @@ const Checkout = () => {
           {step === 1 && (
             <Card>
               <h2>Thông tin giao hàng</h2>
+              {profileError && <p className="payment-error" role="alert">{profileError}</p>}
               <div className="grid-2">
                 <FormGroup error={errors.name}>
                   <label>Họ và tên *</label>
@@ -180,10 +224,9 @@ const Checkout = () => {
                   {errors.phone && <span className="err">{errors.phone}</span>}
                 </FormGroup>
               </div>
-              <FormGroup error={errors.email}>
-                <label>Email *</label>
-                <input type="email" placeholder="email@example.com" value={info.email} onChange={setField('email')} />
-                {errors.email && <span className="err">{errors.email}</span>}
+              <FormGroup>
+                <label>Email tài khoản</label>
+                <input type="email" value={user?.email || ''} disabled />
               </FormGroup>
               <FormGroup error={errors.address}>
                 <label>Địa chỉ *</label>
@@ -199,68 +242,39 @@ const Checkout = () => {
                 <label>Ghi chú</label>
                 <textarea placeholder="Ghi chú thêm về đơn hàng..." value={info.note} onChange={setField('note')} rows={3} />
               </FormGroup>
-              <NextBtn onClick={nextStep}>Tiếp theo: Vận chuyển →</NextBtn>
+              <NextBtn onClick={nextStep}>Tiếp tục thanh toán →</NextBtn>
             </Card>
           )}
 
-          {/* Step 2: Vận chuyển */}
+          {/* Step 2: Thanh toán */}
           {step === 2 && (
-            <Card>
-              <h2>Phương thức vận chuyển</h2>
-              <div className="shipping-list">
-                {SHIPPING_OPTIONS.map(opt => (
-                  <label key={opt.id} className={`option-card ${shipping === opt.id ? 'selected' : ''}`}>
-                    <input type="radio" name="shipping" value={opt.id} checked={shipping === opt.id} onChange={() => setShipping(opt.id)} />
-                    <Truck size={20} />
-                    <div className="opt-info">
-                      <strong>{opt.label}</strong>
-                      <span>{opt.desc}</span>
-                    </div>
-                    <div className="opt-price">{fmt(opt.price)}</div>
-                  </label>
-                ))}
-              </div>
-              <div className="trust">
-                <Shield size={16} /> Giao hàng toàn quốc. Hàng được đóng gói kỹ càng, đảm bảo chất lượng.
-              </div>
-              <NextBtn onClick={nextStep}>Tiếp theo: Thanh toán →</NextBtn>
-            </Card>
-          )}
-
-          {/* Step 3: Thanh toán */}
-          {step === 3 && (
             <Card>
               <h2>Phương thức thanh toán</h2>
               <div className="shipping-list">
-                {PAYMENT_METHODS.map(m => (
-                  <label key={m.id} className={`option-card ${payment === m.id ? 'selected' : ''}`}>
-                    <input type="radio" name="payment" value={m.id} checked={payment === m.id} onChange={() => setPayment(m.id)} />
-                    {m.icon}
-                    <div className="opt-info"><strong>{m.label}</strong></div>
-                  </label>
-                ))}
+                {paymentMethodsLoading && <p role="status">Đang tải phương thức thanh toán...</p>}
+                {paymentMethodsError && <p className="payment-error" role="alert">{paymentMethodsError}</p>}
+                {!paymentMethodsLoading && !paymentMethodsError && paymentMethods.length === 0 && (
+                  <p>Chưa có phương thức thanh toán. Vui lòng liên hệ cửa hàng.</p>
+                )}
+                {paymentMethods.map((method) => {
+                  const methodId = String(getPaymentMethodId(method));
+                  return (
+                    <label key={methodId} className={`option-card ${payment === methodId ? 'selected' : ''}`}>
+                      <input
+                        type="radio"
+                        name="payment"
+                        value={methodId}
+                        checked={payment === methodId}
+                        onChange={(event) => setPayment(event.target.value)}
+                      />
+                      <Cash size={20} />
+                      <div className="opt-info"><strong>{method.name}</strong></div>
+                    </label>
+                  );
+                })}
               </div>
-              {payment === 'card' && (
-                <CardForm>
-                  <FormGroup><label>Số thẻ</label><input placeholder="1234 5678 9012 3456" /></FormGroup>
-                  <div className="grid-2">
-                    <FormGroup><label>Ngày hết hạn</label><input placeholder="MM/YY" /></FormGroup>
-                    <FormGroup><label>CVV</label><input placeholder="123" /></FormGroup>
-                  </div>
-                  <FormGroup><label>Tên chủ thẻ</label><input placeholder="NGUYEN VAN A" /></FormGroup>
-                </CardForm>
-              )}
-              {payment === 'bank' && (
-                <BankInfo>
-                  <p>Chuyển khoản đến:</p>
-                  <div className="bank-row"><span>Ngân hàng:</span><strong>Vietcombank</strong></div>
-                  <div className="bank-row"><span>Số tài khoản:</span><strong>1234 5678 9012</strong></div>
-                  <div className="bank-row"><span>Chủ tài khoản:</span><strong>CONG TY SYNPE</strong></div>
-                  <div className="bank-row"><span>Nội dung CK:</span><strong>SPE + Số điện thoại</strong></div>
-                </BankInfo>
-              )}
-              <PlaceOrderBtn onClick={handleOrder} disabled={loading}>
-                {loading ? <><span className="spinner" /> Đang xử lý...</> : `Đặt hàng · ${fmt(grandTotal)}`}
+              <PlaceOrderBtn onClick={handleOrder} disabled={loading || paymentMethodsLoading || !payment}>
+                {loading ? <><span className="spinner" /> Đang xử lý...</> : `Đặt hàng · ${fmt(totalPrice)}`}
               </PlaceOrderBtn>
             </Card>
           )}
@@ -274,7 +288,7 @@ const Checkout = () => {
               {items.map(item => (
                 <div key={item.id} className="summary-item">
                   <div className="img-wrap">
-                    <img src={item.img} alt={item.name} />
+                    <ProductImage src={item.img} alt={item.name} />
                     <span className="qty">{item.qty}</span>
                   </div>
                   <div className="item-details">
@@ -287,8 +301,7 @@ const Checkout = () => {
             </div>
             <div className="summary-rows">
               <div className="row"><span>Tạm tính</span><span>{fmt(totalPrice)}</span></div>
-              <div className="row"><span>Phí vận chuyển</span><span>{fmt(shippingFee)}</span></div>
-              <div className="row total"><span>Tổng cộng</span><strong>{fmt(grandTotal)}</strong></div>
+              <div className="row total"><span>Tổng cộng</span><strong>{fmt(totalPrice)}</strong></div>
             </div>
           </Card>
         </Right>
@@ -426,24 +439,6 @@ const FormGroup = styled.div`
       color: #111; &::placeholder { color: #aaa; } }
   }
   .err { font-size: 12px; color: #e74c3c; margin-top: 4px; display: block; }
-`;
-
-const CardForm = styled.div`
-  background: rgba(255,255,255,0.03); border-radius: 12px;
-  padding: 20px; margin-bottom: 16px;
-  border: 1px solid rgba(255,255,255,0.06);
-  body:not(.dark) & { background: #fafaf8; border-color: #f0e8c0; }
-  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-`;
-
-const BankInfo = styled.div`
-  background: rgba(46,204,113,0.07); border: 1px solid rgba(46,204,113,0.2);
-  border-radius: 12px; padding: 18px; margin-bottom: 16px;
-  p { font-size: 13px; color: #888; margin: 0 0 12px; }
-  .bank-row { display: flex; justify-content: space-between;
-    font-size: 14px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.05);
-    span { color: #888; } strong { color: #2ecc71; }
-  }
 `;
 
 const spin = keyframes`to{transform:rotate(360deg)}`;

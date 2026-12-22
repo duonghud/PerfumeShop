@@ -2,7 +2,6 @@ import React from 'react';
 
 export default function FragranceCreateModal({
     form,
-    error,
     saving,
     onChange,
     onSubmit,
@@ -18,9 +17,7 @@ export default function FragranceCreateModal({
             >
                 <h2 id="fragrance-create-title">Thêm hương thơm mới</h2>
 
-                {error && <p style={{ color: 'red' }}>{error}</p>}
-
-                <form onSubmit={onSubmit}>
+                <form onSubmit={onSubmit} noValidate>
                     <label htmlFor="fragrance-create-name">Tên hương thơm</label>
                     <input
                         id="fragrance-create-name"

@@ -4,6 +4,7 @@ import styled from 'styled-components';
 import { Heart, CartPlus, Search } from 'react-bootstrap-icons';
 import useProducts from '../../../shared/hooks/useProducts';
 import { useCart } from '../../../shared/context/CartContext';
+import ProductImage from '../../../shared/components/ProductImage';
 
 const CATEGORIES = ['Tất cả', 'Nam', 'Nữ', 'Unisex'];
 const PAGE_SIZE = 20;
@@ -12,10 +13,10 @@ const fmt = v => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: '
 
 function Product() {
   const [searchParams] = useSearchParams();
-  const { products, loading, apiError } = useProducts();
-  const BRANDS = ['Tất cả', ...new Set(products.map(p => p.brand))];
+  const { products, loading, status } = useProducts();
+  const BRANDS = ['Tất cả', ...new Set(products.map(p => p.brand).filter(Boolean))];
   const navigate = useNavigate();
-  const { dispatch: cartDispatch } = useCart();
+  const { addItem } = useCart();
 
   const [brand, setBrand] = useState('Tất cả');
   const [category, setCategory] = useState('Tất cả');
@@ -33,22 +34,21 @@ function Product() {
       p.brand.toLowerCase().includes(urlSearch.toLowerCase())
     );
     if (brand !== 'Tất cả') list = list.filter(p => p.brand === brand);
-    if (category !== 'Tất cả') list = list.filter(p => p.category === category);
-    if (sort === 'price-asc') list.sort((a, b) => a.discount - b.discount);
-    else if (sort === 'price-desc') list.sort((a, b) => b.discount - a.discount);
+    if (category !== 'Tất cả') list = list.filter(p => p.gender === category);
+    if (sort === 'price-asc') list.sort((a, b) => a.price - b.price);
+    else if (sort === 'price-desc') list.sort((a, b) => b.price - a.price);
     else if (sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
     return list;
-  }, [urlSearch, brand, category, sort]);
+  }, [products, urlSearch, brand, category, sort]);
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
   const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  useEffect(() => { setPage(1); }, [urlSearch, brand, category, sort]);
+  useEffect(() => { setPage(1); }, [products, urlSearch, brand, category, sort]);
 
   const handleAddCart = (e, item) => {
     e.preventDefault();
-    cartDispatch({ type: 'ADD_ITEM', payload: item });
-    cartDispatch({ type: 'OPEN_CART' });
+    if (!addItem(item)) return;
     setAdded(prev => ({ ...prev, [item.id]: true }));
     setTimeout(() => setAdded(prev => ({ ...prev, [item.id]: false })), 1500);
   };
@@ -57,8 +57,6 @@ function Product() {
     e.preventDefault();
     setWishlist(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   };
-
-  const discount = p => Math.round((1 - p.discount / p.price) * 100);
 
   return (
     <Wrapper>
@@ -69,8 +67,7 @@ function Product() {
       </div>
 
       {/* ── Search info ── */}
-      {apiError && <div role="status" style={{ padding: '8px 20px', color: '#a66b00', fontSize: 13 }}>Backend chưa kết nối; đang hiển thị dữ liệu mẫu. {apiError}</div>}
-      {loading && <div style={{ padding: 12, textAlign: 'center' }}>Đang tải sản phẩm...</div>}
+      {loading && <div role="status" style={{ padding: 12, textAlign: 'center' }}>Đang tải sản phẩm...</div>}
       {urlSearch && (
         <div className="search-info">
           <Search size={16} />
@@ -118,9 +115,18 @@ function Product() {
             </select>
           </div>
 
-          {paginated.length === 0 ? (
+          {status === 'empty' ? (
+            <div className="no-result" role="status">
+              <p>Danh mục hiện chưa có sản phẩm</p>
+            </div>
+          ) : status === 'error' ? (
+            <div className="no-result" role="status">
+              <p>Không thể tải danh sách sản phẩm.</p>
+              <button onClick={() => window.location.reload()}>Thử tải lại</button>
+            </div>
+          ) : !loading && paginated.length === 0 ? (
             <div className="no-result">
-              <p>😕 Không tìm thấy sản phẩm</p>
+              <p>Không tìm thấy sản phẩm!</p>
               <button onClick={() => { setBrand('Tất cả'); setCategory('Tất cả'); navigate('/'); }}>
                 Xem tất cả sản phẩm
               </button>
@@ -129,10 +135,9 @@ function Product() {
             <>
               <div className="grid">
                 {paginated.map(item => (
-                  <Link to={`/product/${item.id}`} key={item.id} className="card">
+                  <Link to={`/products/${item.id}`} key={item.id} className="card">
                     <div className="img-wrap">
-                      <img src={item.img} alt={item.name} loading="lazy" />
-                      <span className="badge-discount">-{discount(item)}%</span>
+                      <ProductImage src={item.img} alt={item.name} loading="lazy" />
                       <button
                         className={`wish-btn ${wishlist.includes(item.id) ? 'wished' : ''}`}
                         onClick={e => toggleWishlist(e, item.id)}
@@ -144,17 +149,22 @@ function Product() {
                     <div className="card-body">
                       <span className="brand-tag">{item.brand}</span>
                       <h3>{item.name}</h3>
-                      <p className="ml">{item.ml}ml • {item.category}</p>
+                      <p className="ml">
+                        {item.ml ? `${item.ml}ml` : 'Chưa rõ dung tích'}
+                        {' • '}
+                        {item.gender || 'Chưa phân loại'}
+                        {item.typeName ? ` • ${item.typeName}` : ''}
+                      </p>
                       <div className="prices">
-                        <span className="old">{fmt(item.price)}</span>
-                        <span className="new">{fmt(item.discount)}</span>
+                        <span className="new">{fmt(item.price)}</span>
                       </div>
                       <button
                         className={`cart-btn ${added[item.id] ? 'done' : ''}`}
                         onClick={e => handleAddCart(e, item)}
+                        disabled={item.quantity <= 0}
                       >
                         <CartPlus size={16} />
-                        {added[item.id] ? 'Đã thêm!' : 'Thêm vào giỏ'}
+                        {item.quantity <= 0 ? 'Hết hàng' : added[item.id] ? 'Đã thêm!' : 'Thêm vào giỏ'}
                       </button>
                     </div>
                   </Link>
@@ -292,7 +302,7 @@ const Wrapper = styled.div`
         cursor: pointer;
         outline: none;
 
-        option { background: #0b0d13; }
+        option { background: #ffffff; }
       }
     }
   }
@@ -421,6 +431,7 @@ const Wrapper = styled.div`
 
         &:hover { background: #c09d2e; }
         &.done { background: #27ae60; color: #fff; }
+        &:disabled { opacity: 0.55; cursor: not-allowed; }
       }
     }
   }

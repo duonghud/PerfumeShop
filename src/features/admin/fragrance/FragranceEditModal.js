@@ -2,7 +2,6 @@ import React from 'react';
 
 export default function FragranceEditModal({
     form,
-    error,
     saving,
     onChange,
     onSubmit,
@@ -18,9 +17,7 @@ export default function FragranceEditModal({
             >
                 <h2 id="fragrance-edit-title">Cập nhật hương thơm</h2>
 
-                {error && <p style={{ color: 'red' }}>{error}</p>}
-
-                <form onSubmit={onSubmit}>
+                <form onSubmit={onSubmit} noValidate>
                     <label htmlFor="fragrance-edit-name">Tên hương thơm</label>
                     <input
                         id="fragrance-edit-name"

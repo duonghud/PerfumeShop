@@ -2,7 +2,6 @@ import React from 'react';
 
 export default function PerfumeTypeCreateModal({
     form,
-    error,
     saving,
     onChange,
     onSubmit,
@@ -18,9 +17,7 @@ export default function PerfumeTypeCreateModal({
             >
                 <h2 id="perfume-type-create-title">Thêm loại nước hoa mới</h2>
 
-                {error && <p style={{ color: 'red' }}>{error}</p>}
-
-                <form onSubmit={onSubmit}>
+                <form onSubmit={onSubmit} noValidate>
                     <label htmlFor="perfume-type-create-name">Tên loại nước hoa (Name)</label>
                     <input
                         id="perfume-type-create-name"

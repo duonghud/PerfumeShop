@@ -1,62 +1,22 @@
-const API_BASE_URL = 'http://localhost:8080/admins'; // Điều chỉnh endpoint theo Controller backend của bạn
+import { apiRequest } from './api';
 
-const getHeaders = () => {
-    const token = localStorage.getItem('token');
-    const headers = {
-        'Content-Type': 'application/json',
-    };
-    if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-    }
-    return headers;
-};
+export const getAdmins = () => apiRequest('/admins');
 
-// Lấy danh sách admin
-export const getAdmins = async () => {
-    const response = await fetch(API_BASE_URL, {
-        method: 'GET',
-        headers: getHeaders(),
-    });
-    if (!response.ok) {
-        throw new Error('Lỗi khi tải danh sách quản trị viên.');
-    }
-    return response.json();
-};
+export const createAdmin = (adminData) => apiRequest('/admins/create', {
+  method: 'POST',
+  body: JSON.stringify(adminData),
+});
 
-// Thêm mới admin
-export const createAdmin = async (adminData) => {
-    const response = await fetch(API_BASE_URL, {
-        method: 'POST',
-        headers: getHeaders(),
-        body: JSON.stringify(adminData),
-    });
-    if (!response.ok) {
-        throw new Error('Lỗi khi thêm quản trị viên.');
-    }
-    return response.json();
-};
+export const updateAdmin = (id, adminData) => apiRequest(`/admins/update/${encodeURIComponent(id)}`, {
+  method: 'PUT',
+  body: JSON.stringify(adminData),
+});
 
-// Cập nhật admin
-export const updateAdmin = async (id, adminData) => {
-    const response = await fetch(`${API_BASE_URL}/${id}`, {
-        method: 'PUT',
-        headers: getHeaders(),
-        body: JSON.stringify(adminData),
-    });
-    if (!response.ok) {
-        throw new Error('Lỗi khi cập nhật quản trị viên.');
-    }
-    return response.json();
-};
+export const deleteAdmin = (id) => apiRequest(`/admins/${encodeURIComponent(id)}`, {
+  method: 'DELETE',
+});
 
-// Xóa admin
-export const deleteAdmin = async (id) => {
-    const response = await fetch(`${API_BASE_URL}/${id}`, {
-        method: 'DELETE',
-        headers: getHeaders(),
-    });
-    if (!response.ok) {
-        throw new Error('Lỗi khi xóa quản trị viên.');
-    }
-    return true;
-};
+export const updateAdminStatus = (id, active) => apiRequest(`/admins/${encodeURIComponent(id)}/status`, {
+  method: 'PUT',
+  body: JSON.stringify({ active }),
+});

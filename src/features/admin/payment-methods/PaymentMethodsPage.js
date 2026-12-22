@@ -1,5 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader, Panel, PaginatedList } from '../components/AdminUI';
+import AdminConfirmDialog from '../components/AdminConfirmDialog';
+import { useToast } from '../../../shared/components/ToastProvider';
+import { deletePaymentMethod, getPaymentMethods } from '../../../shared/api/paymentMethodApi';
 
 // Import các component con đã tách
 import PaymentMethodToolbar from './PaymentMethodToolbar';
@@ -11,40 +14,21 @@ import PaymentMethodEditForm from './PaymentMethodEditForm';
 export default function PaymentMethodsPage() {
     const [paymentMethods, setPaymentMethods] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState('');
+    const [deleting, setDeleting] = useState(false);
+    const [pendingDelete, setPendingDelete] = useState(null);
     const [keyword, setKeyword] = useState('');
+    const toast = useToast();
 
     // Quản lý trạng thái hiển thị view: 'list' | 'create' | 'edit'
     const [currentView, setCurrentView] = useState('list');
     const [editingPaymentMethod, setEditingPaymentMethod] = useState(null);
 
-    const getHeaders = () => {
-        const token = localStorage.getItem('token');
-        const headers = {
-            'Content-Type': 'application/json',
-        };
-        if (token) {
-            headers['Authorization'] = `Bearer ${token}`;
-        }
-        return headers;
-    };
-
     // 1. Tải danh sách phương thức thanh toán (GET /payment-methods)
-    const loadPaymentMethods = async () => {
+    const loadPaymentMethods = useCallback(async () => {
         try {
-            setError('');
             setLoading(true);
 
-            const response = await fetch('http://localhost:8080/payment_methods', {
-                method: 'GET',
-                headers: getHeaders(),
-            });
-
-            if (!response.ok) {
-                throw new Error(`Lỗi HTTP! Trạng thái: ${response.status}`);
-            }
-
-            const data = await response.json();
+            const data = await getPaymentMethods();
 
             if (Array.isArray(data)) {
                 setPaymentMethods(data);
@@ -54,19 +38,19 @@ export default function PaymentMethodsPage() {
                 setPaymentMethods(data.data);
             } else {
                 setPaymentMethods([]);
-                setError('Dữ liệu API trả về không đúng định dạng mảng.');
+                toast.error('Dữ liệu phương thức thanh toán trả về không đúng định dạng.');
             }
         } catch (err) {
             console.error('Lỗi tải phương thức thanh toán:', err);
-            setError(err.message || 'Không thể tải danh sách phương thức thanh toán.');
+            toast.error(err.message || 'Không thể tải danh sách phương thức thanh toán.');
         } finally {
             setLoading(false);
         }
-    };
+    }, [toast]);
 
     useEffect(() => {
         loadPaymentMethods();
-    }, []);
+    }, [loadPaymentMethods]);
 
     // 2. Tìm kiếm theo từ khóa
     const filteredPaymentMethods = useMemo(() => {
@@ -84,31 +68,28 @@ export default function PaymentMethodsPage() {
     }, [paymentMethods, keyword]);
 
     // 3. Xóa phương thức thanh toán
-    const handleDelete = async (item) => {
-        const id = item.paymentMethodId || item.id;
-        const confirmed = window.confirm(
-            `Bạn có chắc muốn xóa phương thức thanh toán "${item.name}" không?`
-        );
+    const handleDelete = (item) => {
+        setPendingDelete(item);
+    };
 
-        if (!confirmed) return;
+    const confirmDelete = async () => {
+        if (!pendingDelete) return;
+        const item = pendingDelete;
+        const id = item.paymentMethodId || item.id;
 
         try {
-            setError('');
-            const response = await fetch(`http://localhost:8080/payment_methods/${id}`, {
-                method: 'DELETE',
-                headers: getHeaders(),
-            });
-
-            if (!response.ok) {
-                throw new Error(`Lỗi HTTP! Trạng thái: ${response.status}`);
-            }
+            setDeleting(true);
+            await deletePaymentMethod(id);
 
             setPaymentMethods((previous) =>
                 previous.filter((el) => (el.paymentMethodId || el.id) !== id)
             );
-            alert('Xóa phương thức thanh toán thành công.');
+            toast.success('Xóa phương thức thanh toán thành công.');
+            setPendingDelete(null);
         } catch (err) {
-            setError(err.message || 'Không thể xóa phương thức thanh toán.');
+            toast.error(err.message || 'Không thể xóa phương thức thanh toán.');
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -116,7 +97,7 @@ export default function PaymentMethodsPage() {
         <>
             <PageHeader>
                 <div>
-                    <h1>Quản lý Phương thức thanh toán (Payment Method)</h1>
+                    <h1>Quản lý Phương thức thanh toán</h1>
                     <p>Quản lý các hình thức thanh toán trong cửa hàng.</p>
                 </div>
             </PageHeader>
@@ -130,12 +111,6 @@ export default function PaymentMethodsPage() {
                             setKeyword={setKeyword}
                             onOpenCreate={() => setCurrentView('create')}
                         />
-
-                        {error && (
-                            <p role="alert" className="customer-error" style={{ color: 'red' }}>
-                                {error}
-                            </p>
-                        )}
 
                         {loading ? (
                             <p>Đang tải danh sách phương thức thanh toán...</p>
@@ -176,6 +151,14 @@ export default function PaymentMethodsPage() {
                     />
                 )}
             </Panel>
+            <AdminConfirmDialog
+                open={Boolean(pendingDelete)}
+                title="Xóa phương thức thanh toán?"
+                message={`Bạn có chắc muốn xóa "${pendingDelete?.name || ''}" không?`}
+                loading={deleting}
+                onCancel={() => setPendingDelete(null)}
+                onConfirm={confirmDelete}
+            />
         </>
     );
 }

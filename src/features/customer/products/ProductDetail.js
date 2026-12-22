@@ -1,50 +1,66 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
-import { ArrowLeft, CartPlus, Heart, StarFill, Star, Truck, ShieldCheck, ArrowRepeat } from 'react-bootstrap-icons';
+import { ArrowLeft, CartPlus, Heart, Truck, ShieldCheck, ArrowRepeat } from 'react-bootstrap-icons';
 import useProducts from '../../../shared/hooks/useProducts';
 import { useCart } from '../../../shared/context/CartContext';
+import ProductImage from '../../../shared/components/ProductImage';
+import { getProductImages } from '../../../shared/api/products/normalizeProduct';
 
 const fmt = v => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(v);
-
-const MOCK_REVIEWS = [
-  { name: "Nguyễn Thị Lan", stars: 5, text: "Mùi hương tuyệt vời, rất lâu phai. Đóng gói cẩn thận, giao hàng nhanh!", date: "12/05/2026" },
-  { name: "Trần Văn Minh",  stars: 4, text: "Sản phẩm chất lượng tốt, đúng hàng chính hãng. Sẽ mua lại lần sau.", date: "28/04/2026" },
-  { name: "Phạm Thu Hương", stars: 5, text: "Rất hài lòng với sản phẩm. Mùi thơm sang trọng và kéo dài cả ngày.", date: "15/04/2026" },
-];
 
 function ProductDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { dispatch } = useCart();
-  const { products, loading, apiError } = useProducts();
+  const { addItem } = useCart();
+  const { products, loading, status } = useProducts();
   const product = products.find(p => String(p.id) === String(id));
-  const related = products.filter(p => p.brand === product?.brand && p.id !== product?.id).slice(0, 4);
+  const related = product?.brand
+    ? products.filter(p => p.brand === product.brand && p.id !== product.id).slice(0, 4)
+    : [];
 
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
   const [wished, setWished] = useState(false);
+  const [selectedImage, setSelectedImage] = useState(0);
+  const images = product ? getProductImages(product) : [];
+  const quantity = Number(product?.quantity);
+  const stock = Number.isSafeInteger(quantity) && quantity >= 0 && quantity <= 2147483647
+    ? quantity
+    : 0;
+
+  useEffect(() => {
+    setQty(stock > 0 ? 1 : 0);
+  }, [id, stock]);
+
+  useEffect(() => setSelectedImage(0), [id]);
 
   if (!product && loading) {
     return <NotFound><h2>Đang tải thông tin sản phẩm...</h2></NotFound>;
+  }
+
+  if (!product && status === 'error') {
+    return (
+      <NotFound>
+        <h2>Không thể tải thông tin sản phẩm</h2>
+        <Link to="/shop">← Quay lại danh sách sản phẩm</Link>
+      </NotFound>
+    );
   }
 
   if (!product) {
     return (
       <NotFound>
         <h2>Không tìm thấy sản phẩm 😕</h2>
-        <Link to="/">← Quay về trang chủ</Link>
+        <Link to="/shop">← Quay lại danh sách sản phẩm</Link>
       </NotFound>
     );
   }
 
-  const discount = Math.round((1 - product.discount / product.price) * 100);
-
   const handleAddCart = () => {
-    for (let i = 0; i < qty; i++) {
-      dispatch({ type: 'ADD_ITEM', payload: product });
-    }
-    dispatch({ type: 'OPEN_CART' });
+    if (stock <= 0) return;
+    if (!addItem(product, qty)) return;
+    navigate('/cart');
     setAdded(true);
     setTimeout(() => setAdded(false), 2000);
   };
@@ -55,14 +71,28 @@ function ProductDetail() {
         <ArrowLeft size={18} /> Quay lại
       </button>
 
-      {apiError && <p style={{ color: '#a66b00', fontSize: 13 }}>Đang dùng dữ liệu mẫu vì chưa kết nối được backend.</p>}
       <div className="detail-grid">
         {/* ── Image ── */}
         <div className="img-section">
           <div className="main-img">
-            <img src={product.img} alt={product.name} />
-            <span className="badge-discount">-{discount}%</span>
+            <ProductImage src={images[selectedImage]?.imageUrl || product.img} alt={product.name} />
           </div>
+          {images.length > 1 && (
+            <div className="image-thumbnails" aria-label="Ảnh sản phẩm">
+              {images.map((image, index) => (
+                <button
+                  type="button"
+                  key={image.imageId ?? image.imageUrl}
+                  className={index === selectedImage ? 'selected' : ''}
+                  onClick={() => setSelectedImage(index)}
+                  aria-label={`Hiển thị ảnh ${index + 1}`}
+                  aria-pressed={index === selectedImage}
+                >
+                  <ProductImage src={image.imageUrl} alt="" />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* ── Info ── */}
@@ -70,40 +100,33 @@ function ProductDetail() {
           <span className="brand-tag">{product.brand}</span>
           <h1>{product.name}</h1>
 
-          <div className="stars">
-            {[1,2,3,4,5].map(s => s <= 4
-              ? <StarFill key={s} size={16} color="#D4AF37" />
-              : <Star key={s} size={16} color="#D4AF37" />
-            )}
-            <span>4.0 (127 đánh giá)</span>
-          </div>
-
           <div className="price-row">
-            <span className="new-price">{fmt(product.discount)}</span>
-            <span className="old-price">{fmt(product.price)}</span>
-            <span className="save-badge">Tiết kiệm {fmt(product.price - product.discount)}</span>
+            <span className="new-price">{fmt(product.price)}</span>
           </div>
 
           <div className="meta">
-            <div><span>Dung tích:</span> <strong>{product.ml}ml</strong></div>
-            <div><span>Phân loại:</span> <strong>{product.category}</strong></div>
-            <div><span>Thương hiệu:</span> <strong>{product.brand}</strong></div>
-            <div><span>Tình trạng:</span> <strong className="in-stock">Còn hàng ✓</strong></div>
+            <div><span>Dung tích:</span> <strong>{product.ml ? `${product.ml}ml` : 'Chưa cập nhật'}</strong></div>
+            <div><span>Loại nước hoa:</span> <strong>{product.typeName || 'Chưa cập nhật'}</strong></div>
+            <div><span>Thương hiệu:</span> <strong>{product.brand || 'Chưa cập nhật'}</strong></div>
+            <div><span>Tồn kho:</span> <strong>{stock > 0 ? `${stock} sản phẩm` : 'Hết hàng'}</strong></div>
+            <div><span>Đối tượng:</span> <strong>{product.gender || 'Chưa cập nhật'}</strong></div>
+            <div><span>Nồng độ:</span> <strong>{product.concentration || 'Chưa cập nhật'}</strong></div>
+            {product.fragrance && <div><span>Nhóm hương:</span> <strong>{product.fragrance}</strong></div>}
           </div>
 
           <div className="qty-row">
             <label>Số lượng:</label>
             <div className="qty-ctrl">
-              <button onClick={() => setQty(q => Math.max(1, q - 1))}>−</button>
+              <button onClick={() => setQty(q => Math.max(1, q - 1))} disabled={stock <= 0 || qty <= 1}>−</button>
               <span>{qty}</span>
-              <button onClick={() => setQty(q => q + 1)}>+</button>
+              <button onClick={() => setQty(q => Math.min(stock, q + 1))} disabled={qty >= stock}>+</button>
             </div>
           </div>
 
           <div className="actions">
-            <button className={`add-btn ${added ? 'done' : ''}`} onClick={handleAddCart}>
+            <button className={`add-btn ${added ? 'done' : ''}`} onClick={handleAddCart} disabled={stock <= 0}>
               <CartPlus size={20} />
-              {added ? 'Đã thêm vào giỏ!' : 'Thêm vào giỏ hàng'}
+              {stock <= 0 ? 'Hết hàng' : added ? 'Đã thêm vào giỏ!' : 'Thêm vào giỏ hàng'}
             </button>
             <button className={`wish-btn ${wished ? 'wished' : ''}`} onClick={() => setWished(v => !v)}>
               <Heart size={20} />
@@ -121,41 +144,7 @@ function ProductDetail() {
       {/* ── Description ── */}
       <div className="desc-section">
         <h2>Mô tả sản phẩm</h2>
-        <p>
-          <strong>{product.name}</strong> là một trong những tác phẩm đỉnh cao của thương hiệu <strong>{product.brand}</strong> —
-          dòng nước hoa cao cấp được chế tác từ những nguyên liệu thiên nhiên tinh tế nhất.
-          Mùi hương hòa quyện giữa những nốt đầu tươi mát, nốt giữa hoa cỏ sang trọng và nốt cuối gỗ ấm áp,
-          tạo nên một vũ trụ mùi hương không thể quên.
-        </p>
-        <p>
-          Nước hoa {product.category === 'Nam' ? 'nam' : product.category === 'Nữ' ? 'nữ' : 'unisex'} {product.ml}ml này
-          mang đến sức lưu hương lên đến 8-12 giờ trên da, phù hợp cho cả ngày dài bận rộn và những buổi tối đặc biệt.
-        </p>
-      </div>
-
-      {/* ── Reviews ── */}
-      <div className="reviews-section">
-        <h2>Đánh giá từ khách hàng</h2>
-        <div className="reviews-grid">
-          {MOCK_REVIEWS.map((r, i) => (
-            <div className="review-card" key={i}>
-              <div className="review-header">
-                <div className="avatar">{r.name[0]}</div>
-                <div>
-                  <strong>{r.name}</strong>
-                  <p>{r.date}</p>
-                </div>
-              </div>
-              <div className="stars-sm">
-                {[1,2,3,4,5].map(s => s <= r.stars
-                  ? <StarFill key={s} size={13} color="#D4AF37" />
-                  : <Star key={s} size={13} color="#D4AF37" />
-                )}
-              </div>
-              <p className="review-text">{r.text}</p>
-            </div>
-          ))}
-        </div>
+        <p>{product.description || 'Sản phẩm chưa có mô tả chi tiết.'}</p>
       </div>
 
       {/* ── Related ── */}
@@ -164,8 +153,8 @@ function ProductDetail() {
           <h2>Sản phẩm cùng thương hiệu</h2>
           <div className="related-grid">
             {related.map(item => (
-              <Link to={`/product/${item.id}`} key={item.id} className="related-card">
-                <img src={item.img} alt={item.name} />
+              <Link to={`/products/${item.id}`} key={item.id} className="related-card">
+                <ProductImage src={item.img} alt={item.name} />
                 <div>
                   <p className="r-name">{item.name}</p>
                   <p className="r-price">{fmt(item.discount)}</p>
@@ -227,17 +216,27 @@ const Wrapper = styled.div`
       body:not(.dark) & { background: #f5f5f5; }
 
       img { width: 100%; height: 100%; object-fit: cover; }
+    }
 
-      .badge-discount {
-        position: absolute;
-        top: 16px;
-        left: 16px;
-        background: #D4AF37;
-        color: #000;
-        font-weight: 700;
-        font-size: 14px;
-        padding: 5px 12px;
-        border-radius: 20px;
+    .image-thumbnails {
+      display: flex;
+      gap: 10px;
+      margin-top: 12px;
+      overflow-x: auto;
+
+      button {
+        width: 72px;
+        height: 72px;
+        padding: 0;
+        border: 2px solid transparent;
+        border-radius: 10px;
+        overflow: hidden;
+        background: transparent;
+        cursor: pointer;
+        flex: 0 0 auto;
+
+        &.selected { border-color: #D4AF37; }
+        img { width: 100%; height: 100%; object-fit: cover; }
       }
     }
   }
@@ -257,13 +256,6 @@ const Wrapper = styled.div`
 
     h1 { font-size: 30px; font-weight: 800; margin: 0; line-height: 1.2; }
 
-    .stars {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      span { font-size: 13px; color: #888; margin-left: 6px; }
-    }
-
     .price-row {
       display: flex;
       align-items: center;
@@ -271,15 +263,6 @@ const Wrapper = styled.div`
       flex-wrap: wrap;
 
       .new-price { font-size: 32px; font-weight: 800; color: #D4AF37; }
-      .old-price { text-decoration: line-through; color: #666; font-size: 18px; }
-      .save-badge {
-        background: rgba(212,175,55,0.15);
-        color: #D4AF37;
-        padding: 4px 10px;
-        border-radius: 20px;
-        font-size: 12px;
-        font-weight: 600;
-      }
     }
 
     .meta {
@@ -326,6 +309,7 @@ const Wrapper = styled.div`
           align-items: center;
           justify-content: center;
           &:hover { background: #D4AF37; color: #000; }
+          &:disabled { opacity: 0.4; cursor: not-allowed; }
         }
 
         span { font-weight: 700; min-width: 24px; text-align: center; font-size: 16px; }
@@ -354,6 +338,7 @@ const Wrapper = styled.div`
 
         &:hover { background: #c09d2e; transform: translateY(-1px); }
         &.done { background: #27ae60; color: #fff; }
+        &:disabled { opacity: 0.55; cursor: not-allowed; }
       }
 
       .wish-btn {

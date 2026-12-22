@@ -1,11 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader, Panel, PaginatedList } from '../components/AdminUI';
+import AdminConfirmDialog from '../components/AdminConfirmDialog';
+import { useToast } from '../../../shared/components/ToastProvider';
+import { apiRequest } from '../../../shared/api/api';
 
 // Import các component con đã tách
 import CustomerToolbar from './CustomerToolbar';
 import CustomerTable from './CustomerTable';
 import CustomerCreateModal from './CustomerCreateModal';
 import CustomerEditModal from './CustomerEditModal';
+import { updateCustomerStatus } from '../../../shared/api/customerApi';
 
 import './CustomersPage.css';
 
@@ -20,43 +24,23 @@ export default function CustomersPage() {
     const [customers, setCustomers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const [error, setError] = useState('');
+    const [deleting, setDeleting] = useState(false);
+    const [pendingDelete, setPendingDelete] = useState(null);
+    const [statusSaving, setStatusSaving] = useState(false);
     const [keyword, setKeyword] = useState('');
+    const toast = useToast();
 
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [showEditModal, setShowEditModal] = useState(false);
     const [editingId, setEditingId] = useState(null);
-    const [selectedCustomer, setSelectedCustomer] = useState(null);
     const [form, setForm] = useState(initialForm);
 
-    // Hàm tạo headers chung (có đính kèm token nếu đã đăng nhập)
-    const getHeaders = () => {
-        const token = localStorage.getItem('token');
-        const headers = {
-            'Content-Type': 'application/json',
-        };
-        if (token) {
-            headers['Authorization'] = `Bearer ${token}`;
-        }
-        return headers;
-    };
-
     // 1. Lấy danh sách khách hàng (GET)
-    const loadCustomers = async () => {
+    const loadCustomers = useCallback(async () => {
         try {
-            setError('');
             setLoading(true);
 
-            const response = await fetch('http://localhost:8080/customers', {
-                method: 'GET',
-                headers: getHeaders(),
-            });
-
-            if (!response.ok) {
-                throw new Error(`Lỗi HTTP! Trạng thái: ${response.status}`);
-            }
-
-            const data = await response.json();
+            const data = await apiRequest('/customers');
 
             if (Array.isArray(data)) {
                 setCustomers(data);
@@ -66,19 +50,19 @@ export default function CustomersPage() {
                 setCustomers(data.data);
             } else {
                 setCustomers([]);
-                setError('Dữ liệu API trả về không đúng định dạng mảng.');
+                toast.error('Dữ liệu API khách hàng trả về không đúng định dạng.');
             }
         } catch (err) {
             console.error('Lỗi tải khách hàng:', err);
-            setError(err.message || 'Không thể tải danh sách khách hàng.');
+            toast.error(err.message || 'Không thể tải danh sách khách hàng.');
         } finally {
             setLoading(false);
         }
-    };
+    }, [toast]);
 
     useEffect(() => {
         loadCustomers();
-    }, []);
+    }, [loadCustomers]);
 
     // Tìm kiếm khách hàng theo từ khóa
     const filteredCustomers = useMemo(() => {
@@ -100,7 +84,6 @@ export default function CustomersPage() {
     const openCreateForm = () => {
         setForm(initialForm);
         setShowCreateModal(true);
-        setError('');
     };
 
     const openEditForm = (customer) => {
@@ -112,7 +95,6 @@ export default function CustomersPage() {
             email: customer.email ?? '',
         });
         setShowEditModal(true);
-        setError('');
     };
 
     const handleChange = (event) => {
@@ -132,7 +114,11 @@ export default function CustomersPage() {
         const email = form?.email ?? '';
 
         if (!fullName.trim() || !phone.trim() || !email.trim()) {
-            setError('Vui lòng nhập đầy đủ họ tên, số điện thoại và email.');
+            toast.error('Vui lòng nhập đầy đủ họ tên, số điện thoại và email.');
+            return;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+            toast.error('Vui lòng nhập địa chỉ email hợp lệ.');
             return;
         }
 
@@ -145,7 +131,7 @@ export default function CustomersPage() {
         if (!editingId) {
             const password = form?.password ?? '';
             if (!password.trim()) {
-                setError('Vui lòng nhập mật khẩu cho khách hàng mới.');
+                toast.error('Vui lòng nhập mật khẩu cho khách hàng mới.');
                 return;
             }
             payload.password = password;
@@ -153,29 +139,23 @@ export default function CustomersPage() {
 
         try {
             setSaving(true);
-            setError('');
 
             const url = editingId
-                ? `http://localhost:8080/customers/update/${editingId}`
-                : 'http://localhost:8080/customers/create';
+                ? `/customers/update/${encodeURIComponent(editingId)}`
+                : '/customers/create';
             
             const method = editingId ? 'PUT' : 'POST';
 
-            const response = await fetch(url, {
+            await apiRequest(url, {
                 method: method,
-                headers: getHeaders(),
                 body: JSON.stringify(payload),
             });
 
-            if (!response.ok) {
-                throw new Error(`Lỗi HTTP! Trạng thái: ${response.status}`);
-            }
-
             if (editingId) {
-                alert('Cập nhật khách hàng thành công.');
+                toast.success('Cập nhật khách hàng thành công.');
                 setShowEditModal(false);
             } else {
-                alert('Thêm khách hàng thành công.');
+                toast.success('Thêm khách hàng thành công.');
                 setShowCreateModal(false);
             }
 
@@ -183,38 +163,53 @@ export default function CustomersPage() {
             setEditingId(null);
             await loadCustomers();
         } catch (err) {
-            setError(err.message || 'Không thể lưu khách hàng.');
+            toast.error(err.message || 'Không thể lưu khách hàng.');
         } finally {
             setSaving(false);
         }
     };
 
     // 3. Xóa khách hàng (DELETE)
-    const handleDelete = async (customer) => {
-        const customerId = customer.customerId || customer.id;
-        const confirmed = window.confirm(
-            `Bạn có chắc muốn xóa khách hàng "${customer.fullName}" không?`
-        );
+    const handleSetStatus = async (customer, active) => {
+        if (active) {
+            const customerId = customer.customerId || customer.id;
+            try {
+                setStatusSaving(true);
+                const updated = await updateCustomerStatus(customerId, true);
+                setCustomers((previous) => previous.map((item) => (
+                    (item.customerId || item.id) === customerId ? { ...item, ...updated, active: true } : item
+                )));
+                toast.success('Đã mở khóa tài khoản khách hàng.');
+            } catch (err) {
+                toast.error(err.message || 'Không thể mở khóa tài khoản.');
+            } finally {
+                setStatusSaving(false);
+            }
+            return;
+        }
+        setPendingDelete(customer);
+    };
 
-        if (!confirmed) return;
+    const confirmDelete = async () => {
+        if (!pendingDelete) return;
+        const customer = pendingDelete;
+        const customerId = customer.customerId || customer.id;
 
         try {
-            setError('');
-            const response = await fetch(`http://localhost:8080/customers/${customerId}`, {
+            setDeleting(true);
+            await apiRequest(`/customers/${encodeURIComponent(customerId)}`, {
                 method: 'DELETE',
-                headers: getHeaders(),
             });
 
-            if (!response.ok) {
-                throw new Error(`Lỗi HTTP! Trạng thái: ${response.status}`);
-            }
-
-            setCustomers((previous) =>
-                previous.filter((item) => (item.customerId || item.id) !== customerId)
-            );
-            alert('Xóa khách hàng thành công.');
+            setCustomers((previous) => previous.map((item) => (
+                (item.customerId || item.id) === customerId ? { ...item, active: false } : item
+            )));
+            toast.success('Đã khóa tài khoản. Dữ liệu và lịch sử đơn hàng được giữ nguyên.');
+            setPendingDelete(null);
         } catch (err) {
-            setError(err.message || 'Không thể xóa khách hàng.');
+            toast.error(err.message || 'Không thể xóa khách hàng.');
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -234,12 +229,6 @@ export default function CustomersPage() {
                     onOpenCreate={openCreateForm}
                 />
 
-                {error && !showCreateModal && !showEditModal && (
-                    <p role="alert" className="customer-error" style={{ color: 'red' }}>
-                        {error}
-                    </p>
-                )}
-
                 {loading ? (
                     <p>Đang tải danh sách khách hàng...</p>
                 ) : (
@@ -247,9 +236,8 @@ export default function CustomersPage() {
                         {(pageCustomers) => (
                             <CustomerTable
                                 customers={pageCustomers}
-                                onDetail={(customer) => setSelectedCustomer(customer)}
                                 onEdit={openEditForm}
-                                onDelete={handleDelete}
+                                onSetStatus={handleSetStatus}
                             />
                         )}
                     </PaginatedList>
@@ -259,13 +247,11 @@ export default function CustomersPage() {
             {showCreateModal && (
                 <CustomerCreateModal
                     form={form}
-                    error={error}
                     saving={saving}
                     onChange={handleChange}
                     onSubmit={handleSubmit}
                     onClose={() => {
                         setShowCreateModal(false);
-                        setError('');
                     }}
                 />
             )}
@@ -273,17 +259,23 @@ export default function CustomersPage() {
             {showEditModal && (
                 <CustomerEditModal
                     form={form}
-                    error={error}
                     saving={saving}
                     onChange={handleChange}
                     onSubmit={handleSubmit}
                     onClose={() => {
                         setShowEditModal(false);
                         setEditingId(null);
-                        setError('');
                     }}
                 />
             )}
+            <AdminConfirmDialog
+                open={Boolean(pendingDelete)}
+                title="Khóa tài khoản khách hàng?"
+                message={`Tài khoản "${pendingDelete?.fullName || ''}" sẽ không thể đăng nhập. Dữ liệu và đơn hàng được giữ nguyên.`}
+                loading={deleting || statusSaving}
+                onCancel={() => setPendingDelete(null)}
+                onConfirm={confirmDelete}
+            />
         </>
     );
 }

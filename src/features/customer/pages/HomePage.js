@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { StarFill, ShieldCheck, Truck, Arrow90degRight, ArrowRight } from 'react-bootstrap-icons';
 import useProducts from '../../../shared/hooks/useProducts';
 import { useCart } from '../../../shared/context/CartContext';
+import ProductImage from '../../../shared/components/ProductImage';
 
 const fmt = v => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(v);
 
@@ -18,9 +19,9 @@ const REVIEWS = [
 ];
 
 const HomePage = () => {
-  const { dispatch } = useCart();
-  const { products, apiError } = useProducts();
-  const featured = products.filter(p => FEATURED_IDS.includes(p.id)).slice(0, 6);
+  const { addItem } = useCart();
+  const { products, status } = useProducts();
+  const featured = products.filter(p => FEATURED_IDS.includes(Number(p.id))).slice(0, 6);
   const displayedFeatured = featured.length ? featured : products.slice(0, 6);
   const shopRef = useRef(null);
   const navigate = useNavigate();
@@ -93,33 +94,36 @@ const HomePage = () => {
           </div>
           <Link to="/shop" className="see-all">Xem tất cả <ArrowRight size={16} /></Link>
         </SectionHeader>
-        {apiError && <p style={{ color: '#a66b00', fontSize: 13 }}>Đang dùng dữ liệu mẫu vì chưa kết nối được backend.</p>}
-        <ProductGrid>
+        {status === 'error' && (
+          <p role="status">Chưa thể tải danh sách nổi bật. <Link to="/shop">Thử lại tại cửa hàng</Link></p>
+        )}
+        {status === 'loading' && <p role="status">Đang tải sản phẩm...</p>}
+        {status === 'empty' && <p role="status">Danh mục hiện chưa có sản phẩm.</p>}
+        {status === 'success' && <ProductGrid>
           {displayedFeatured.map(p => (
             <ProductCard key={p.id}>
-              <div className="img-wrap" onClick={() => navigate(`/product/${p.id}`)}>
-                <img src={p.img} alt={p.name} loading="lazy" />
+              <div className="img-wrap" onClick={() => navigate(`/products/${p.id}`)}>
+                <ProductImage src={p.img} alt={p.name} loading="lazy" />
                 <div className="overlay">
-                  <button onClick={e => { e.stopPropagation(); navigate(`/product/${p.id}`); }}>Xem chi tiết</button>
+                  <button onClick={e => { e.stopPropagation(); navigate(`/products/${p.id}`); }}>Xem chi tiết</button>
                 </div>
-                <span className="badge-sale">-{Math.round((1 - p.discount / p.price) * 100)}%</span>
               </div>
               <div className="card-body">
-                <span className="brand">{p.brand}</span>
-                <h3 onClick={() => navigate(`/product/${p.id}`)}>{p.name}</h3>
+                <span className="brand">{p.brand || 'Chưa cập nhật thương hiệu'}</span>
+                <h3 onClick={() => navigate(`/products/${p.id}`)}>{p.name}</h3>
                 <div className="meta">
-                  <span className="cat">{p.category}</span>
-                  <span className="ml">{p.ml}ml</span>
+                  <span className="cat">{p.gender || p.typeName || 'Chưa phân loại'}</span>
+                  <span className="ml">{p.ml ? `${p.ml}ml` : 'Chưa cập nhật dung tích'}</span>
                 </div>
                 <div className="price-row">
                   <div>
-                    <span className="price">{fmt(p.discount)}</span>
-                    <span className="original">{fmt(p.price)}</span>
+                    <span className="price">{fmt(p.price)}</span>
                   </div>
                   <button
                     className="add-btn"
-                    onClick={() => dispatch({ type: 'ADD_ITEM', payload: p })}
-                    title="Thêm vào giỏ"
+                    onClick={() => addItem(p)}
+                    title={p.quantity > 0 ? 'Thêm vào giỏ' : 'Hết hàng'}
+                    disabled={p.quantity <= 0}
                   ><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24">
                       <path d="M0 0h24v24H0z" fill="none" />
                       <path fill="none" stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M1 2h3l3 11l-1 4h15M7 21a1 1 0 1 1-2 0a1 1 0 0 1 2 0Zm14 0a1 1 0 1 1-2 0a1 1 0 0 1 2 0ZM7 13h12l3-9H4.545z" />
@@ -129,7 +133,7 @@ const HomePage = () => {
               </div>
             </ProductCard>
           ))}
-        </ProductGrid>
+        </ProductGrid>}
       </section>
 
       {/* ── BANNER CTA ─────────────────────────────────────────── */}
@@ -145,31 +149,6 @@ const HomePage = () => {
           ))}
         </div>
       </Banner>
-
-      {/* ── REVIEWS ────────────────────────────────────────────── */}
-      <section>
-        <SectionHeader>
-          <div>
-            <span className="eyebrow">Đánh giá</span>
-            <h2>Khách hàng nói gì về chúng tôi</h2>
-          </div>
-        </SectionHeader>
-        <ReviewGrid>
-          {REVIEWS.map((r, i) => (
-            <ReviewCard key={i}>
-              <div className="stars">{'★'.repeat(r.rating)}</div>
-              <p>"{r.text}"</p>
-              <div className="reviewer">
-                <div className="avatar">{r.name.charAt(0)}</div>
-                <div>
-                  <strong>{r.name}</strong>
-                  <span>{r.product}</span>
-                </div>
-              </div>
-            </ReviewCard>
-          ))}
-        </ReviewGrid>
-      </section>
     </Wrapper>
   );
 };
@@ -317,9 +296,6 @@ const ProductCard = styled.div`
       button { background: rgba(255,255,255,0.9); color: #000; border: none; border-radius: 8px;
         padding: 10px 22px; font-size: 13px; font-weight: 700; cursor: pointer; } }
     &:hover .overlay { opacity: 1; }
-    .badge-sale { position: absolute; top: 12px; left: 12px;
-      background: #e74c3c; color: #fff; font-size: 11px; font-weight: 700;
-      padding: 4px 8px; border-radius: 6px; }
   }
   .card-body { padding: 16px; }
   .brand { font-size: 11px; letter-spacing: 2px; color: #D4AF37; text-transform: uppercase; font-weight: 700; }
@@ -330,11 +306,11 @@ const ProductCard = styled.div`
       body:not(.dark) & { background: #f0ece0; } } }
   .price-row { display: flex; align-items: center; justify-content: space-between; }
   .price { font-size: 16px; font-weight: 800; color: #D4AF37; }
-  .original { font-size: 12px; color: #666; text-decoration: line-through; margin-left: 6px; }
   .add-btn { width: 34px; height: 34px; border-radius: 50%; background: #D4AF37; color: #000;
     border: none; font-size: 22px; line-height: 1; cursor: pointer; transition: all 0.2s;
     display: flex; align-items: center; justify-content: center;
-    &:hover { background: #c9a227; transform: scale(1.1); } }
+    &:hover:not(:disabled) { background: #c9a227; transform: scale(1.1); }
+    &:disabled { opacity: 0.5; cursor: not-allowed; } }
 `;
 
 const Banner = styled.div`

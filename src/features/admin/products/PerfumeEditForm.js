@@ -1,5 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { getPerfumeFormHeaders, loadPerfumeFormOptions } from './perfumeFormOptions';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { loadPerfumeFormOptions } from './perfumeFormOptions';
+import { parseInventoryQuantity } from './inventoryQuantity';
+import ProductImageField from './ProductImageField';
+import { updateProduct } from '../../../shared/api/products/updateProduct';
+import { getProductImages } from '../../../shared/api/products/normalizeProduct';
+import { useToast } from '../../../shared/components/ToastProvider';
 
 export default function PerfumeEditForm({ perfume, onBack, onSuccess }) {
     const id = perfume.perfumeId || perfume.id;
@@ -7,10 +12,10 @@ export default function PerfumeEditForm({ perfume, onBack, onSuccess }) {
 
     const [name, setName] = useState(perfume.name || '');
     const [price, setPrice] = useState(perfume.price ?? '');
+    const [quantity, setQuantity] = useState(perfume.quantity ?? 0);
     const [perfumeTypeId, setPerfumeTypeId] = useState(
         perfume.perfumeType?.perfumeTypeId || perfume.perfumeType?.id || ''
     );
-    const [detailName, setDetailName] = useState(detail.name || '');
     const [brand, setBrand] = useState(detail.brand || '');
     const [gender, setGender] = useState(detail.gender || 'Unisex');
     const [volume, setVolume] = useState(detail.volume ?? '');
@@ -19,28 +24,40 @@ export default function PerfumeEditForm({ perfume, onBack, onSuccess }) {
     const [fragranceId, setFragranceId] = useState(
         detail.fragrance?.fragranceId || detail.fragrance?.id || ''
     );
+    const [imageSelection, setImageSelection] = useState({
+        files: [],
+        removedImageIds: [],
+        removeLegacyImage: false,
+        imageOrder: null,
+    });
+    const initialImages = getProductImages(perfume, { deduplicate: false });
 
     const [perfumeTypes, setPerfumeTypes] = useState([]);
     const [fragrances, setFragrances] = useState([]);
-    const [error, setError] = useState('');
-    const [optionsError, setOptionsError] = useState('');
+    const [optionsFailed, setOptionsFailed] = useState(false);
     const [loadingOptions, setLoadingOptions] = useState(true);
     const [saving, setSaving] = useState(false);
+    const savingRef = useRef(false);
+    const toast = useToast();
 
     const loadOptions = useCallback(async () => {
         setLoadingOptions(true);
-        setOptionsError('');
+        setOptionsFailed(false);
         try {
             const options = await loadPerfumeFormOptions();
             setPerfumeTypes(options.perfumeTypes);
             setFragrances(options.fragrances);
-            setOptionsError(options.errors.join(' '));
+            if (options.errors.length) {
+                setOptionsFailed(true);
+                toast.error(options.errors.join(' '));
+            }
         } catch (err) {
-            setOptionsError(err.message || 'Không thể tải danh mục cho sản phẩm.');
+            setOptionsFailed(true);
+            toast.error(err.message || 'Không thể tải danh mục cho sản phẩm.');
         } finally {
             setLoadingOptions(false);
         }
-    }, []);
+    }, [toast]);
 
     useEffect(() => {
         loadOptions();
@@ -48,21 +65,25 @@ export default function PerfumeEditForm({ perfume, onBack, onSuccess }) {
 
     const handleSubmit = async (event) => {
         event.preventDefault();
+        if (savingRef.current) return;
 
-        if (!name.trim() || !price || !perfumeTypeId) {
-            setError('Vui lòng nhập đầy đủ tên, giá và loại nước hoa.');
+        const stockQuantity = parseInventoryQuantity(quantity);
+        const validVolume = volume === '' || (Number.isInteger(Number(volume)) && Number(volume) >= 0);
+        if (!name.trim() || price === '' || !perfumeTypeId || !Number.isInteger(Number(price)) || Number(price) < 0
+            || stockQuantity === null || !validVolume) {
+            toast.error('Vui lòng nhập tên, giá, tồn kho và dung tích hợp lệ, đồng thời chọn loại nước hoa.');
             return;
         }
 
         const payload = {
             name: name.trim(),
             price: Number(price),
+            quantity: stockQuantity,
             perfumeType: {
                 perfumeTypeId: Number(perfumeTypeId)
             },
             perfumeDetail: {
                 perfumeDetailId: detail.perfumeDetailId || null,
-                name: detailName.trim() || name.trim(),
                 brand: brand.trim(),
                 gender,
                 volume: volume ? Number(volume) : null,
@@ -72,25 +93,25 @@ export default function PerfumeEditForm({ perfume, onBack, onSuccess }) {
             }
         };
 
+        savingRef.current = true;
         try {
             setSaving(true);
-            setError('');
 
-            const response = await fetch(`http://localhost:8080/perfumes/${id}`, {
-                method: 'PUT',
-                headers: getPerfumeFormHeaders(),
-                body: JSON.stringify(payload),
-            });
+            await updateProduct(
+                id,
+                payload,
+                imageSelection.files,
+                imageSelection.removedImageIds,
+                imageSelection.removeLegacyImage,
+                imageSelection.imageOrder
+            );
 
-            if (!response.ok) {
-                throw new Error(`Lỗi HTTP! Trạng thái: ${response.status}`);
-            }
-
-            alert('Cập nhật nước hoa thành công.');
+            toast.success('Cập nhật sản phẩm thành công.');
             onSuccess();
         } catch (err) {
-            setError(err.message || 'Không thể lưu thay đổi.');
+            toast.error(err.message || 'Không thể cập nhật sản phẩm.');
         } finally {
+            savingRef.current = false;
             setSaving(false);
         }
     };
@@ -107,18 +128,14 @@ export default function PerfumeEditForm({ perfume, onBack, onSuccess }) {
                 </button>
             </header>
 
-            {optionsError && (
-                <div className="perfume-form-message error" role="alert">
-                    <span>{optionsError}</span>
-                    <button type="button" onClick={loadOptions} disabled={loadingOptions}>
-                        {loadingOptions ? 'Đang tải...' : 'Thử tải lại'}
-                    </button>
-                </div>
-            )}
-            {error && <p className="perfume-form-message error" role="alert">{error}</p>}
             {loadingOptions && <p className="perfume-form-message" role="status">Đang tải loại nước hoa và nhóm hương...</p>}
+            {optionsFailed && !loadingOptions && (
+                <button className="perfume-button perfume-button-secondary" type="button" onClick={loadOptions}>
+                    Thử tải lại danh mục
+                </button>
+            )}
 
-            <form className="perfume-form-body" onSubmit={handleSubmit}>
+            <form className="perfume-form-body" onSubmit={handleSubmit} noValidate>
                 <section className="perfume-form-section">
                     <h3>Thông tin sản phẩm</h3>
                     <div className="perfume-form-grid">
@@ -130,6 +147,11 @@ export default function PerfumeEditForm({ perfume, onBack, onSuccess }) {
                         <label className="perfume-form-field" htmlFor="perfume-edit-price">
                             Giá bán (VNĐ) <span>*</span>
                             <input id="perfume-edit-price" type="number" min="0" step="1" value={price} onChange={(e) => setPrice(e.target.value)} required />
+                        </label>
+
+                        <label className="perfume-form-field" htmlFor="perfume-edit-quantity">
+                            Tồn kho <span>*</span>
+                            <input id="perfume-edit-quantity" type="number" min="0" max="2147483647" step="1" value={quantity} onChange={(e) => setQuantity(e.target.value)} required />
                         </label>
 
                         <label className="perfume-form-field" htmlFor="perfume-edit-type">
@@ -156,10 +178,6 @@ export default function PerfumeEditForm({ perfume, onBack, onSuccess }) {
                             <input id="perfume-edit-brand" value={brand} onChange={(e) => setBrand(e.target.value)} />
                         </label>
 
-                        <label className="perfume-form-field" htmlFor="perfume-edit-detail-name">
-                            Tên hiển thị chi tiết
-                            <input id="perfume-edit-detail-name" value={detailName} onChange={(e) => setDetailName(e.target.value)} />
-                        </label>
                     </div>
                 </section>
 
@@ -206,6 +224,20 @@ export default function PerfumeEditForm({ perfume, onBack, onSuccess }) {
                             <textarea id="perfume-edit-description" rows="4" value={description} onChange={(e) => setDescription(e.target.value)} />
                         </label>
                     </div>
+                </section>
+
+                <section className="perfume-form-section">
+                    <h3>Hình ảnh sản phẩm</h3>
+                    <ProductImageField
+                        initialImages={initialImages}
+                        onChange={(files, removedImageIds, removeLegacyImage, imageOrder = null) => setImageSelection({
+                            files,
+                            removedImageIds,
+                            removeLegacyImage,
+                            imageOrder,
+                        })}
+                        disabled={saving}
+                    />
                 </section>
 
                 <div className="perfume-form-actions">
